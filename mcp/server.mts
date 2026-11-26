@@ -465,7 +465,7 @@ server.registerTool(
         league: league.name,
         replaced_earlier_lineup: replaced,
         week: board.week,
-        lineups_url: `${LINEUPS_URL}?league=${league.id}`,
+        lineups_url: `${LINEUPS_URL}?league=${league.id}&week=${board.week}`,
         warnings,
       };
     }),

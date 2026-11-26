@@ -63,16 +63,24 @@ export function Lineups() {
 
   // Shares the board's setting, so the panel stays open or closed when switching sections.
   const [panelOpen, setPanelOpen] = useStoredFlag("parlay-board:side-panel-open", true);
-  // The league and page come from the URL, so a view can be bookmarked and the back button pages back.
+  // League, week and page come from the URL, so each week has its own address and the back button works.
   const params = useSearchParams();
   const league = data?.leagues.find((l) => l.id === params.get("league")) ?? null;
   const lineups = ordered(data, league);
-  const page = Math.min(Math.max(1, Number.parseInt(params.get("page") ?? "", 10) || 1), Math.max(1, lineups.length));
-  const shown = lineups[page - 1] ?? null;
-  const pageHref = (n: number) => {
+  // Weeks of the newest season with a saved lineup, oldest first. Without ?week, the latest week shows.
+  const season = lineups[0]?.season ?? null;
+  const weeks = [...new Set(lineups.filter((l) => l.season === season).map((l) => l.week))].toSorted((a, b) => a - b);
+  const requestedWeek = Number.parseInt(params.get("week") ?? "", 10);
+  const week = weeks.includes(requestedWeek) ? requestedWeek : (weeks.at(-1) ?? null);
+  // One league has one lineup a week; across all leagues, the pager steps through that week's leagues.
+  const inWeek = lineups.filter((l) => l.season === season && l.week === week);
+  const page = Math.min(Math.max(1, Number.parseInt(params.get("page") ?? "", 10) || 1), Math.max(1, inWeek.length));
+  const shown = inWeek[page - 1] ?? null;
+  const href = (to: { week: number | null; page?: number }) => {
     const query = new URLSearchParams();
     if (league) query.set("league", league.id);
-    if (n > 1) query.set("page", String(n));
+    if (to.week !== null) query.set("week", String(to.week));
+    if (to.page && to.page > 1) query.set("page", String(to.page));
     return query.size ? `/lineups?${query}` : "/lineups";
   };
 
@@ -126,7 +134,10 @@ export function Lineups() {
 
             {shown && (
               <>
-                <Pager page={page} pages={lineups.length} href={pageHref} label={league ? "week" : "lineup"} />
+                <div className="mt-8 mb-3 flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-2">
+                  <WeekNav weeks={weeks} active={week} lineups={lineups.filter((l) => l.season === season)} href={(w) => href({ week: w })} />
+                  <Pager page={page} pages={inWeek.length} href={(n) => href({ week, page: n })} />
+                </div>
                 <MatchupCard key={shown.id} lineup={shown} showLeague={!league} />
               </>
             )}
@@ -146,8 +157,33 @@ function ordered(data: LineupsData | null, league: League | null): Lineup[] {
     .toSorted((a, b) => b.season - a.season || b.week - a.week || (rank.get(a.leagueId) ?? 0) - (rank.get(b.leagueId) ?? 0));
 }
 
-function Pager({ page, pages, href, label }: { page: number; pages: number; href: (page: number) => string; label: string }) {
-  if (pages < 2) return <div className="mt-8 shrink-0" />;
+// One tab per saved week; a week with a game on shows a pulsing dot.
+function WeekNav({ weeks, active, lineups, href }: { weeks: number[]; active: number | null; lineups: Lineup[]; href: (week: number) => string }) {
+  return (
+    <nav aria-label="Weeks" className="-mx-1 flex min-w-0 gap-1 overflow-x-auto px-1">
+      {weeks.map((w) => {
+        const live = lineups.some((l) => l.week === w && l.live);
+        return (
+          <Button
+            key={w}
+            size="sm"
+            variant={w === active ? "default" : "ghost"}
+            className={cn("shrink-0 tabular-nums", w !== active && "text-muted-foreground")}
+            aria-current={w === active ? "page" : undefined}
+            nativeButton={false}
+            render={<Link href={href(w)} scroll={false} />}
+          >
+            {live && <span className="size-1.5 animate-pulse-soft rounded-full bg-current" />}
+            Wk {w}
+          </Button>
+        );
+      })}
+    </nav>
+  );
+}
+
+function Pager({ page, pages, href }: { page: number; pages: number; href: (page: number) => string }) {
+  if (pages < 2) return null;
   const step = (to: number, children: React.ReactNode, ariaLabel: string) =>
     to < 1 || to > pages ? (
       <Button variant="secondary" size="icon" disabled aria-label={ariaLabel}>
@@ -160,12 +196,12 @@ function Pager({ page, pages, href, label }: { page: number; pages: number; href
     );
 
   return (
-    <nav aria-label="Lineup pages" className="mt-8 mb-3 flex shrink-0 items-center justify-end gap-2">
+    <nav aria-label="Leagues this week" className="ml-auto flex shrink-0 items-center gap-2">
       <span className="mr-1 type-fine text-muted-foreground tabular-nums">
-        {label === "week" ? "Week" : "Lineup"} {page} of {pages}
+        League {page} of {pages}
       </span>
-      {step(page - 1, <ChevronLeft />, label === "week" ? "Newer week" : "Previous lineup")}
-      {step(page + 1, <ChevronRight />, label === "week" ? "Older week" : "Next lineup")}
+      {step(page - 1, <ChevronLeft />, "Previous league")}
+      {step(page + 1, <ChevronRight />, "Next league")}
     </nav>
   );
 }

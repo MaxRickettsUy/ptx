@@ -67,7 +67,7 @@ If it returns `saved: false`, fix the listed problems and try again. If it fails
 
 Put any thinking behind the week, such as a close start/sit call, in `notes`. The conversation isn't stored with the lineup.
 
-After saving, give the user the `lineups_url` it returned, which opens that league's view; it needs `pnpm dev` running.
+After saving, give the user the `lineups_url` it returned, which opens that league's page for the saved week; it needs `pnpm dev` running.
 
 ## Style
 
