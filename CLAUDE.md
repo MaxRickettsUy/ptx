@@ -23,6 +23,10 @@ There is no test suite. Verify changes with `tsc` + `lint`, by hitting the API r
 
 Env lives in `.env.local` (from `.env.example`): `SUPABASE_URL` and `SUPABASE_SECRET_KEY` (the "Secret" key from `supabase status`).
 
+## Git
+
+Commit straight to `main` and push; don't create feature branches or PRs.
+
 ## Architecture
 
 **Data flows one way: ESPN → `src/lib` → API routes → client components that poll.** Every page is a client component (`src/components/{board,scores,stats,lineups}.tsx`) that fetches its `/api/*` route and polls (15s while a game is live, 60s otherwise; stats every 5 min). `next.config.ts` has `cacheComponents: true`, so pages that read `useSearchParams` are wrapped in `<Suspense>`.
