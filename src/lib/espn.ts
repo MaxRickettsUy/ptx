@@ -528,3 +528,17 @@ export async function getGameLog(athleteId: string, sport: Sport, options: { las
 
   return { athleteId, season: season ?? "current", games };
 }
+
+export type RecentGame = { date: string | null; opponent: string; result: string | null; minutes: number; line: PlayerLine };
+
+/** An NBA player's last games as stat lines, most recent first. The game log names rebounds "totalRebounds". */
+export async function getNbaRecentGames(athleteId: string, lastN = 5): Promise<RecentGame[]> {
+  const { games } = await getGameLog(athleteId, "nba", { lastN });
+  return games.map((g: any) => {
+    const line = { ...EMPTY_LINE };
+    for (const [name, raw] of Object.entries(g.stats as Record<string, string | null>)) {
+      NBA_BOX_FIELDS[name === "totalRebounds" ? "rebounds" : name]?.(line, String(raw ?? ""));
+    }
+    return { date: g.date, opponent: g.opponent, result: g.result, minutes: num(g.stats.minutes), line };
+  });
+}
