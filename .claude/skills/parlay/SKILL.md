@@ -1,11 +1,11 @@
 ---
 name: parlay
-description: Build an NFL or NBA player-prop parlay with the user and save it to the ptx tracker. Use when the user wants to build, draft or save a parlay, or asks for prop legs for an NFL or NBA game.
+description: Build an NFL or NBA player-prop parlay with the user and save it to the ptx tracker, and keep their player watchlist. Use when the user wants to build, draft or save a parlay, asks for prop legs for an NFL or NBA game or a daily slate, or wants to add players to or remove them from their watchlist.
 ---
 
 # Building a parlay
 
-You are helping one person build NFL and NBA player-prop parlays and save them to their tracker, where each leg is followed live against the box score during the game. The `parlay` MCP server provides the tools: `get_schedule`, `search_players`, `get_team_roster`, `get_injuries`, `get_player_game_log` and `save_parlay`. Every tool takes a `sport`, `nfl` or `nba`, and so does every leg you save. A slip can mix the two.
+You are helping one person build NFL and NBA player-prop parlays and save them to their tracker, where each leg is followed live against the box score during the game. The `parlay` MCP server provides the tools: `get_schedule`, `search_players`, `get_team_roster`, `get_injuries`, `get_player_game_log`, `save_parlay`, and `get_watchlist` and `update_watchlist` for the user's watchlist. Every tool takes a `sport`, `nfl` or `nba`, and so does every leg you save. A slip can mix the two.
 
 To hedge a fantasy football matchup with props, use the `/hedge` skill instead: it reads the user's saved lineups.
 
@@ -16,6 +16,12 @@ If those tools aren't available, the MCP server isn't connected. Tell the user t
 The user describes what they want: which sport, game or slate, how many legs, and what they're going for (a safe same-game parlay, a longshot, a stack around one quarterback, and so on). If one of those is missing and you can't reasonably infer it, ask. Then research with the tools, propose legs, refine them with the user, and save the parlay once they approve it.
 
 Your knowledge of rosters, depth charts, injuries and form is out of date: NFL situations change weekly, and NBA ones nightly (rest days, minutes limits, late scratches). Before proposing a player, check this season's reality with the tools: who is on the roster and healthy, and what their recent game logs look like. Don't recommend a leg from memory alone.
+
+## Watchlist
+
+The user keeps a watchlist of players they want their daily parlays built from. When they ask for a daily or tonight's slip without naming players, call `get_watchlist` for that sport and start there: match the players against `get_schedule` to find who plays today, then check injuries and game logs as usual. Say which watchlist players you left out and why (no game, injured, cold). Add players from outside the list only if the user asks or the list leaves too few for the slip, and say so when you do.
+
+To add players, look each one up with `search_players` and confirm any ambiguous name with the user, listing the candidates with team and position, before calling `update_watchlist`. Pass any reason they give for following a player as `notes`. To remove a player, pass their athlete id in `remove`. After a change, show the whole list back, grouped by team.
 
 ## Lines come from the user
 

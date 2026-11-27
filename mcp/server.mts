@@ -1,12 +1,23 @@
 // MCP server that lets Claude Code research NFL and NBA props and save parlays to the tracker,
-// and save season-long fantasy lineups.
+// save season-long fantasy lineups, and keep the user's player watchlist.
 // Registered in .mcp.json; it talks over stdio, so nothing here may write to stdout.
 
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import path from "node:path";
 import { z } from "zod";
-import { createParlay, findLeague, listLeagues, saveLeague, saveLineup, type NewLineupPlayer } from "../src/lib/db";
+import {
+  addToWatchlist,
+  createParlay,
+  findLeague,
+  listLeagues,
+  listWatchlist,
+  removeFromWatchlist,
+  saveLeague,
+  saveLineup,
+  type NewLineupPlayer,
+  type NewWatchlistPlayer,
+} from "../src/lib/db";
 import { getGameLog, getGameStats, getInjuries, getRoster, getScoreboard, getTeams, searchPlayers, type Game } from "../src/lib/espn";
 import { SCORING, SCORING_KEYS, SLOT_KEYS, SLOTS, canFill } from "../src/lib/fantasy";
 import { getLineups, type LineupPlayer, type LineupSide } from "../src/lib/lineups";
@@ -467,6 +478,78 @@ server.registerTool(
         week: board.week,
         lineups_url: `${LINEUPS_URL}?league=${league.id}&week=${board.week}`,
         warnings,
+      };
+    }),
+);
+
+server.registerTool(
+  "get_watchlist",
+  {
+    description:
+      "List the players the user follows for daily parlays, with athlete ids and the team each was on when added. Start a daily parlay's research from these players. Trades can change a team, so check the roster or schedule before proposing a leg.",
+    inputSchema: { sport: sportInput.optional().describe("nfl or nba; omit for both") },
+  },
+  ({ sport }) =>
+    respond(async () => ({
+      players: (await listWatchlist(sport)).map((p) => ({
+        sport: p.sport,
+        athlete_id: p.athlete_id,
+        name: p.player_name,
+        team: p.team_abbr,
+        position: p.player_position,
+        notes: p.notes,
+      })),
+    })),
+);
+
+const watchlistPlayer = z.object({
+  athlete_id: z.string().describe("ESPN athlete id exactly as returned by search_players or get_team_roster"),
+  player_name: z.string(),
+  team: z.string().describe("The player's current team abbreviation, e.g. DEN"),
+  notes: z.string().optional().describe("Why the user follows them, e.g. 'threes in big spots', if they said"),
+});
+
+server.registerTool(
+  "update_watchlist",
+  {
+    description:
+      "Add players to the user's watchlist or remove them. Adding a player already on it refreshes their team and notes. Only call this after the user has confirmed which players they mean.",
+    inputSchema: {
+      sport: sportInput,
+      add: z.array(watchlistPlayer).max(50).optional().describe("Players to add"),
+      remove: z.array(z.string()).max(50).optional().describe("Athlete ids to remove"),
+    },
+  },
+  ({ sport, add = [], remove = [] }) =>
+    respond(async () => {
+      const problems: string[] = [];
+      const resolved: NewWatchlistPlayer[] = [];
+      for (const player of add) {
+        const roster = await getRoster(player.team, sport);
+        const found = roster.players.find((p: { athleteId: string }) => p.athleteId === player.athlete_id);
+        if (!found) {
+          problems.push(`${player.player_name}: athlete_id ${player.athlete_id} is not on the ${roster.team} roster. Look them up with search_players.`);
+          continue;
+        }
+        resolved.push({
+          sport,
+          athlete_id: player.athlete_id,
+          player_name: found.name,
+          team_abbr: roster.team,
+          player_position: found.position,
+          notes: player.notes ?? null,
+        });
+      }
+      if (problems.length > 0) return { saved: false, problems };
+
+      await addToWatchlist(resolved);
+      await removeFromWatchlist(sport, remove);
+      const players = await listWatchlist(sport);
+      return {
+        saved: true,
+        added: resolved.map((p) => p.player_name),
+        removed: remove.length,
+        watchlist: players.map((p) => ({ athlete_id: p.athlete_id, name: p.player_name, team: p.team_abbr, position: p.player_position })),
       };
     }),
 );

@@ -306,3 +306,39 @@ export async function settleLineup(
     .eq("id", id);
   if (error) throw new Error(error.message);
 }
+
+export type WatchlistRow = {
+  id: string;
+  sport: Sport;
+  athlete_id: string;
+  player_name: string;
+  /** The team when the player was added. */
+  team_abbr: string;
+  player_position: string | null;
+  notes: string | null;
+  created_at: string;
+};
+
+export type NewWatchlistPlayer = Omit<WatchlistRow, "id" | "created_at">;
+
+/** The user's watchlist, one sport or all, oldest first. */
+export async function listWatchlist(sport?: Sport): Promise<WatchlistRow[]> {
+  let query = db().from("watchlist").select("*").order("created_at", { ascending: true });
+  if (sport) query = query.eq("sport", sport);
+  const { data, error } = await query;
+  if (error) throw new Error(error.message);
+  return (data ?? []) as WatchlistRow[];
+}
+
+/** Adds players, or refreshes the team, position and notes of ones already on the list. */
+export async function addToWatchlist(players: NewWatchlistPlayer[]): Promise<void> {
+  if (players.length === 0) return;
+  const { error } = await db().from("watchlist").upsert(players, { onConflict: "sport,athlete_id" });
+  if (error) throw new Error(error.message);
+}
+
+export async function removeFromWatchlist(sport: Sport, athleteIds: string[]): Promise<void> {
+  if (athleteIds.length === 0) return;
+  const { error } = await db().from("watchlist").delete().eq("sport", sport).in("athlete_id", athleteIds);
+  if (error) throw new Error(error.message);
+}

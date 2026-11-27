@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-ptx tracks NFL and NBA player-prop parlays. Slips are built conversationally in Claude Code via the `/parlay` skill (`.claude/skills/parlay/`) and the `parlay` MCP server, saved to Supabase, and shown on a Next.js board that grades every leg live against ESPN's box score. Two more sections, Scores (`/scores`) and Stats (`/stats`), show weekly NFL results and season-to-date team totals; they don't cover the NBA. Lineups (`/lineups`) tracks season-long fantasy football lineups, saved via the `/lineup` skill and scored live from the same box scores. The `/hedge` skill reads a saved matchup (MCP `get_matchup`) and builds prop slips against the opponent's players.
+ptx tracks NFL and NBA player-prop parlays. Slips are built conversationally in Claude Code via the `/parlay` skill (`.claude/skills/parlay/`) and the `parlay` MCP server, saved to Supabase, and shown on a Next.js board that grades every leg live against ESPN's box score. Two more sections, Scores (`/scores`) and Stats (`/stats`), show weekly NFL results and season-to-date team totals; they don't cover the NBA. Lineups (`/lineups`) tracks season-long fantasy football lineups, saved via the `/lineup` skill and scored live from the same box scores. The `/hedge` skill reads a saved matchup (MCP `get_matchup`) and builds prop slips against the opponent's players. The user's player watchlist (table `watchlist`, MCP `get_watchlist` / `update_watchlist`) is where `/parlay` starts daily slips; it has no page yet.
 
 ## Commands
 

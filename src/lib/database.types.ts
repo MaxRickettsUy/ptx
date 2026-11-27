@@ -298,6 +298,39 @@ export type Database = {
         }
         Relationships: []
       }
+      watchlist: {
+        Row: {
+          athlete_id: string
+          created_at: string
+          id: string
+          notes: string | null
+          player_name: string
+          player_position: string | null
+          sport: string
+          team_abbr: string
+        }
+        Insert: {
+          athlete_id: string
+          created_at?: string
+          id?: string
+          notes?: string | null
+          player_name: string
+          player_position?: string | null
+          sport: string
+          team_abbr: string
+        }
+        Update: {
+          athlete_id?: string
+          created_at?: string
+          id?: string
+          notes?: string | null
+          player_name?: string
+          player_position?: string | null
+          sport?: string
+          team_abbr?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
