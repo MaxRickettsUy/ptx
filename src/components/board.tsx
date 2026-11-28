@@ -414,13 +414,14 @@ function StatusBadge({ parlay }: { parlay: BoardParlay }) {
   );
 }
 
-const PREVIEW_DOT: Record<ParlayStatus, string> = {
+// A slip still in play keeps a dot (pulsing while live); a settled one shows how it ended as an emoji.
+const PREVIEW_DOT: Record<"pending" | "live", string> = {
   pending: "bg-muted-foreground/50",
   live: "animate-pulse-soft bg-primary",
-  won: "bg-hit",
-  lost: "bg-miss",
-  push: "bg-muted-foreground",
 };
+
+const OUTCOME_EMOJI: Record<"won" | "lost" | "push", string> = { won: "💰", lost: "💀", push: "🤝" };
+const MARKED_LOST_EMOJI = "🗑️";
 
 // What a slip looks like in a lane: enough to tell them apart and see how each is doing.
 // One mark per leg stands in for the legs themselves; the full slip opens beside the lanes.
@@ -436,6 +437,9 @@ function SlipPreview({ parlay, selected, onSelect }: { parlay: BoardParlay; sele
   const stake =
     parlay.wager !== null && parlay.payout !== null ? `${formatMoney(parlay.wager)} pays ${formatMoney(parlay.payout)}` : null;
   const summary = [outcome, stake].filter(Boolean).join(" · ");
+  const inPlay = parlay.status === "pending" || parlay.status === "live";
+  const emoji = parlay.markedLost ? MARKED_LOST_EMOJI : inPlay ? null : OUTCOME_EMOJI[parlay.status as keyof typeof OUTCOME_EMOJI];
+  const dot = inPlay ? PREVIEW_DOT[parlay.status as keyof typeof PREVIEW_DOT] : null;
   const teams = slipTeams(parlay);
 
   return (
@@ -465,7 +469,13 @@ function SlipPreview({ parlay, selected, onSelect }: { parlay: BoardParlay; sele
         <span className="flex min-w-0 items-center justify-between gap-3">
           {summary && (
             <span className="flex min-w-0 items-center gap-1.5 type-fine text-muted-foreground">
-              <span className={cn("size-1.5 shrink-0 rounded-full", PREVIEW_DOT[parlay.status])} />
+              {emoji ? (
+                <span aria-hidden className="shrink-0 leading-none">
+                  {emoji}
+                </span>
+              ) : (
+                <span className={cn("size-1.5 shrink-0 rounded-full", dot)} />
+              )}
               <span className="truncate">{summary}</span>
             </span>
           )}
