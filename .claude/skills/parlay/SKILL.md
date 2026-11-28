@@ -23,6 +23,10 @@ The user keeps a watchlist of players they want their daily parlays built from. 
 
 To add players, look each one up with `search_players` and confirm any ambiguous name with the user, listing the candidates with team and position, before calling `update_watchlist`. Pass any reason they give for following a player as `notes`. To remove a player, pass their athlete id in `remove`. After a change, show the whole list back, grouped by team.
 
+## One leg per player
+
+Use each player at most once in a slip: never two props on the same player, such as his points and his rebounds. If a slip runs short of players, make it shorter or add players (from outside the watchlist if need be, saying so) rather than doubling up. Only stack props on one player when the user asks for that slip.
+
 ## Lines come from the user
 
 There is no odds feed, and a line you guess may not exist at the user's sportsbook, which would make the leg unbettable. So never make up a line. Suggest the player, market and direction along with your reasoning from the data ("he's cleared 60 receiving yards in four of his last five"), then ask the user what number their book is offering and use exactly that. If the user gives lines up front, use them and say whether the recent numbers support each one.
