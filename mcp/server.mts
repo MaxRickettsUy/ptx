@@ -4,6 +4,7 @@
 
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import { existsSync } from "node:fs";
 import path from "node:path";
 import { z } from "zod";
 import {
@@ -24,7 +25,10 @@ import { getLineups, type LineupPlayer, type LineupSide } from "../src/lib/lineu
 import { MODELS, type Model } from "../src/lib/labels";
 import { PERIOD_KEYS, SPORTS, STAT_KEYS, STATS, statsFor, type Sport } from "../src/lib/stats";
 
-process.loadEnvFile(path.join(import.meta.dirname, "..", ".env.local"));
+// Claude Code writes to the hosted database when .env.production.local exists (the same file
+// `next start` reads), while `pnpm dev` keeps using the local one in .env.local.
+const hostedEnv = path.join(import.meta.dirname, "..", ".env.production.local");
+process.loadEnvFile(existsSync(hostedEnv) ? hostedEnv : path.join(import.meta.dirname, "..", ".env.local"));
 
 // Where the board lives, for the links tools hand back: the local dev server unless PTX_URL says otherwise.
 const BOARD_URL = (process.env.PTX_URL ?? "http://localhost:3000").replace(/\/+$/, "");

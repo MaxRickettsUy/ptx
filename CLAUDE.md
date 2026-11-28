@@ -25,7 +25,7 @@ Env lives in `.env.local` (from `.env.example`): `SUPABASE_URL` and `SUPABASE_SE
 
 ## Hosting
 
-Production runs on Vercel (auto-deploys from `main`) against a hosted Supabase project; apply migrations there with `supabase db push`. Vercel needs `SUPABASE_URL`, `SUPABASE_SECRET_KEY` and `SITE_PASSWORD`. The site is public to read: `src/proxy.ts` (Next 16's renamed middleware) asks for that one password (HTTP Basic Auth, any username) only on API requests that change something, i.e. anything but GET/HEAD/OPTIONS, except the `POST /api/scores` and `/api/stats` cache refreshes. It does nothing when `SITE_PASSWORD` is unset locally, and on Vercel (`VERCEL` set) a missing password refuses edits with a 503. The MCP server always runs locally: it writes to whichever Supabase `.env.local` names, and `PTX_URL` sets the board address in the links its tools return.
+Production runs on Vercel (auto-deploys from `main`) against a hosted Supabase project; apply migrations there with `supabase db push`. Vercel needs `SUPABASE_URL`, `SUPABASE_SECRET_KEY` and `SITE_PASSWORD`. The site is public to read: `src/proxy.ts` (Next 16's renamed middleware) asks for that one password (HTTP Basic Auth, any username) only on API requests that change something, i.e. anything but GET/HEAD/OPTIONS, except the `POST /api/scores` and `/api/stats` cache refreshes. It does nothing when `SITE_PASSWORD` is unset locally, and on Vercel (`VERCEL` set) a missing password refuses edits with a 503. The MCP server always runs locally and loads `.env.production.local` (hosted Supabase, plus `PTX_URL` for the board address in the links its tools return) when that file exists, else `.env.local`. So Claude Code writes to the hosted database while `pnpm dev` keeps using the local one.
 
 ## Git
 
