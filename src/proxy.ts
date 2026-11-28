@@ -1,9 +1,15 @@
 import { timingSafeEqual } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
 
-// The whole site, API routes included, sits behind one shared password (HTTP Basic Auth; any
-// username). Locally SITE_PASSWORD is usually unset, so nothing is checked. On Vercel a missing
-// password fails closed rather than publishing the board and its edit routes to anyone.
+// The site is public to read; anything that changes a slip needs the one shared password
+// (HTTP Basic Auth, any username). The browser shows its own sign-in box the first time an
+// edit asks, then remembers it. Locally SITE_PASSWORD is usually unset, so nothing is checked;
+// on Vercel a missing password fails closed, refusing edits rather than opening them to anyone.
+
+const READ_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
+
+// POSTs that only refetch scores from ESPN instead of serving the cache: viewing, not editing.
+const PUBLIC_POSTS = new Set(["/api/scores", "/api/stats"]);
 
 const challenge = () =>
   new NextResponse("Password required.", { status: 401, headers: { "WWW-Authenticate": 'Basic realm="ptx", charset="UTF-8"' } });
@@ -15,9 +21,12 @@ function matches(given: string, expected: string): boolean {
 }
 
 export function proxy(request: NextRequest) {
+  if (READ_METHODS.has(request.method)) return NextResponse.next();
+  if (request.method === "POST" && PUBLIC_POSTS.has(request.nextUrl.pathname)) return NextResponse.next();
+
   const password = process.env.SITE_PASSWORD;
   if (!password) {
-    return process.env.VERCEL ? new NextResponse("SITE_PASSWORD is not set for this deployment.", { status: 503 }) : NextResponse.next();
+    return process.env.VERCEL ? new NextResponse("SITE_PASSWORD is not set, so edits are disabled.", { status: 503 }) : NextResponse.next();
   }
 
   const header = request.headers.get("authorization") ?? "";
@@ -28,6 +37,6 @@ export function proxy(request: NextRequest) {
 }
 
 export const config = {
-  // Static build output and the team logos aren't private; everything else, API routes included, is.
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|team-logos/).*)"],
+  // Only the API can change anything; pages and assets are plain reads.
+  matcher: ["/api/:path*"],
 };
