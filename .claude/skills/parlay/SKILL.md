@@ -62,6 +62,8 @@ Every slip is labelled with who built it, so set these honestly from how the con
 
 A slip you worked out together has both of the first two set.
 
+Give the slip a short descriptive `name`. When proposing several slips at once you can label them A, B, C… to discuss them, but leave those labels out of the saved name: it's shown on the board, where they mean nothing.
+
 Put the idea behind the parlay in `notes` in a sentence or two. The conversation isn't stored with the slip, so that note is the only record of why it was built.
 
 If `save_parlay` returns `saved: false`, fix the listed problems and try again. If it fails with a connection error, the local database is probably down: tell the user to run `supabase start` in the project.

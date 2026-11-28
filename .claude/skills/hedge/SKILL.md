@@ -65,7 +65,7 @@ Ask the stake and price for each slip as `/parlay` does: `wager`, then `odds` (A
 
 Show the final slips, then prompt "Save", "Change a leg" and "Cancel". Save each slip with its own `save_parlay` call:
 
-- `name`: `Hedge: <slip name> (<league> wk <week>)`, e.g. `Hedge: Nightmare week (Shin's Classroom wk 10)`.
+- `name`: `Hedge: <slip name> (<league> wk <week>)`, e.g. `Hedge: Nightmare week (Shin's Classroom wk 10)`. Leave out any letter or number you used to tell the slips apart while discussing them.
 - `notes`: the matchup and the idea, e.g. "Down 27.7 to Johnman. Cashes if Chase and Kelce flop and Henry scores."
 - `human_involved` and `model_involved` honestly, with `model: claude`, as `/parlay` describes.
 - `mock: true` if the user isn't actually placing it; ask if it's unclear.
