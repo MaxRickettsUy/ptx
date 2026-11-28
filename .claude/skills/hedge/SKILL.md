@@ -71,7 +71,7 @@ Show the final slips, then prompt "Save", "Change a leg" and "Cancel". Save each
 - `mock: true` if the user isn't actually placing it; ask if it's unclear.
 - `athlete_id` and `event_id` exactly as `get_matchup` returned them, `sport: nfl`, and the player's `team`.
 
-After saving, tell the user the slips are on the board at http://localhost:3000 next to the matchup at /lineups, both needing `pnpm dev` running.
+After saving, tell the user the slips are on the board at the `board_url` `save_parlay` returned, next to the matchup at its `/lineups` page. If it's a localhost link, mention that it needs `pnpm dev` running.
 
 ## Style
 

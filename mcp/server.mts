@@ -26,7 +26,8 @@ import { PERIOD_KEYS, SPORTS, STAT_KEYS, STATS, statsFor, type Sport } from "../
 
 process.loadEnvFile(path.join(import.meta.dirname, "..", ".env.local"));
 
-const BOARD_URL = "http://localhost:3000";
+// Where the board lives, for the links tools hand back: the local dev server unless PTX_URL says otherwise.
+const BOARD_URL = (process.env.PTX_URL ?? "http://localhost:3000").replace(/\/+$/, "");
 const LINEUPS_URL = `${BOARD_URL}/lineups`;
 
 const server = new McpServer({ name: "parlay", version: "0.1.0" });

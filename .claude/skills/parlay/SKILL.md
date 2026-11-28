@@ -62,7 +62,7 @@ Put the idea behind the parlay in `notes` in a sentence or two. The conversation
 
 If `save_parlay` returns `saved: false`, fix the listed problems and try again. If it fails with a connection error, the local database is probably down: tell the user to run `supabase start` in the project.
 
-After saving, tell the user it's on the board at http://localhost:3000, and that the board needs `pnpm dev` running to view.
+After saving, tell the user it's on the board at the `board_url` `save_parlay` returned. If it's a localhost link, mention that it needs `pnpm dev` running.
 
 ## Style
 

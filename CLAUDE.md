@@ -23,6 +23,10 @@ There is no test suite. Verify changes with `tsc` + `lint`, by hitting the API r
 
 Env lives in `.env.local` (from `.env.example`): `SUPABASE_URL` and `SUPABASE_SECRET_KEY` (the "Secret" key from `supabase status`).
 
+## Hosting
+
+Production runs on Vercel (auto-deploys from `main`) against a hosted Supabase project; apply migrations there with `supabase db push`. Vercel needs `SUPABASE_URL`, `SUPABASE_SECRET_KEY` and `SITE_PASSWORD`. `src/proxy.ts` (Next 16's renamed middleware) puts the whole site, API routes included, behind that one password with HTTP Basic Auth; it does nothing when `SITE_PASSWORD` is unset locally, and on Vercel (`VERCEL` set) a missing password fails closed with a 503. The MCP server always runs locally: it writes to whichever Supabase `.env.local` names, and `PTX_URL` sets the board address in the links its tools return.
+
 ## Git
 
 Commit straight to `main` and push; don't create feature branches or PRs.
