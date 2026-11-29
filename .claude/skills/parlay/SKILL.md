@@ -31,7 +31,7 @@ Use each player at most once in a slip: never two props on the same player, such
 
 There is no odds feed, and a line you guess may not exist at the user's sportsbook, which would make the leg unbettable. So never make up a line. Suggest the player, market and direction along with your reasoning from the data ("he's cleared 60 receiving yards in four of his last five"), then ask the user what number their book is offering and use exactly that. If the user gives lines up front, use them and say whether the recent numbers support each one.
 
-A line written as "60+" means 60 or more, so record it as over 59.5. An anytime touchdown is `touchdowns` over 0.5. Keep half-point lines as given.
+A line written as "60+" means 60 or more, so record it as over 59.5. An anytime touchdown is `touchdowns` over 0.5; a first touchdown scorer is `first_touchdown` over 0.5. Keep half-point lines as given.
 
 ## Schedules
 
@@ -39,7 +39,7 @@ A line written as "60+" means 60 or more, so record it as over 59.5. An anytime 
 
 ## Markets
 
-Only the markets listed in the `save_parlay` tool can be tracked, and each belongs to one sport, so only propose legs in those. `touchdowns` counts rushing and receiving scores, which is how anytime-TD props are settled for skill players; it excludes passing touchdowns thrown.
+Only the markets listed in the `save_parlay` tool can be tracked, and each belongs to one sport, so only propose legs in those. `touchdowns` counts rushing and receiving scores, which is how anytime-TD props are settled for skill players; it excludes passing touchdowns thrown. `first_touchdown` is a full-game yes/no market (always line 0.5, over for "scores the first TD"): it hits only if the player scores the game's first touchdown of any kind, so a defensive or return score first loses every offensive player, as does a game with no touchdown. A pass catcher gets credit for a touchdown catch, never the passer.
 
 A leg covers the full game unless you set its `period`. Use `q1` to `q4` for a single-quarter prop, and `each_quarter` when the line has to be beaten in every one of the four quarters separately: "10+ rushing yards in each quarter" is `rushing_yards` over 9.5 with `each_quarter`. A bet on two players each doing that is two legs. Overtime counts towards no quarter. There are no half or per-drive periods, so say so rather than approximating one.
 

@@ -73,6 +73,8 @@ type StatDef = {
   // Yardage can go backwards on a loss, so crossing the line mid-game isn't final.
   monotonic: boolean;
   value: (line: PlayerLine) => number;
+  /** A yes/no market settled from the scoring plays rather than the box score. */
+  firstTouchdown?: true;
 };
 
 export const STATS = {
@@ -88,6 +90,9 @@ export const STATS = {
   rush_rec_yards: { sport: "nfl", label: "Rush + rec yards", short: "RUSH+REC", monotonic: false, value: (l) => l.rushYds + l.recYds },
   pass_rush_yards: { sport: "nfl", label: "Pass + rush yards", short: "PASS+RUSH", monotonic: false, value: (l) => l.passYds + l.rushYds },
   touchdowns: { sport: "nfl", label: "Rush + rec TDs", short: "TD", monotonic: true, value: (l) => l.rushTd + l.recTd },
+  // 1 if the player scored the game's first touchdown, else 0; board.ts fills it in from the
+  // scoring plays, so `value` is never read. Full game only.
+  first_touchdown: { sport: "nfl", label: "First TD scorer", short: "1ST TD", monotonic: true, value: () => 0, firstTouchdown: true },
   field_goals_made: { sport: "nfl", label: "Field goals made", short: "FG", monotonic: true, value: (l) => l.fgMade },
   kicking_points: { sport: "nfl", label: "Kicking points", short: "KICK PTS", monotonic: true, value: (l) => l.kickPts },
   // Basketball counting stats only go up, so an over can cash the moment it's crossed.

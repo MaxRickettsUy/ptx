@@ -242,9 +242,13 @@ const NBA_BOX_FIELDS: BoxFields = {
 const boxFields = (sport: Sport, category: string | null): BoxFields | undefined =>
   sport === "nba" ? NBA_BOX_FIELDS : NFL_BOX_FIELDS[category ?? ""];
 
+function summaryData(eventId: string, sport: Sport): Promise<any> {
+  return cached(`summary:${sport}:${eventId}`, 15 * SECOND, () => getJson(`${site(sport)}/summary?event=${encodeURIComponent(eventId)}`));
+}
+
 export async function getGameStats(eventId: string, sport: Sport): Promise<GameStats> {
-  return cached(`summary:${sport}:${eventId}`, 15 * SECOND, async () => {
-    const data = await getJson(`${site(sport)}/summary?event=${encodeURIComponent(eventId)}`);
+  return cached(`stats:${sport}:${eventId}`, 15 * SECOND, async () => {
+    const data = await summaryData(eventId, sport);
     const game = toGame(data.header.competitions[0], data.header.week ?? null);
     const players: GameStats["players"] = {};
 
@@ -404,6 +408,35 @@ export function quarterStatsFromPlays(plays: any[], finished: boolean): QuarterS
 
   const quartersDone = finished ? 4 : Math.min(4, ended.has(latest) ? latest : latest - 1);
   return { quartersDone: Math.max(0, quartersDone), players };
+}
+
+export type FirstTouchdown = {
+  /** Null when ESPN names no scorer on the play. */
+  athleteId: string | null;
+  description: string;
+};
+
+/**
+ * An NFL game's first touchdown of any kind, offense, defense or return, or null when none has
+ * been scored yet. On a touchdown pass the scorer is the receiver. The summary's scoring plays
+ * don't name athletes, so the scorer comes from that one play in the play-by-play.
+ */
+export async function getFirstTouchdown(eventId: string): Promise<FirstTouchdown | null> {
+  const data = await summaryData(eventId, "nfl");
+  const play = (data.scoringPlays ?? []).find(
+    (p: any) => p.scoringType?.name === "touchdown" || p.scoringType?.abbreviation === "TD",
+  );
+  if (!play) return null;
+  // A play never changes its scorer, and a reversed touchdown drops out of the scoring plays.
+  return cached(`scorer:${eventId}:${play.id}`, 60 * MINUTE, async () => {
+    const id = encodeURIComponent(eventId);
+    const detail = await getJson(`${CORE}/events/${id}/competitions/${id}/plays/${encodeURIComponent(play.id)}`);
+    const scorer = (detail.participants ?? []).find((p: any) => p.type === "scorer");
+    return {
+      athleteId: /athletes\/(\d+)/.exec(scorer?.athlete?.$ref ?? "")?.[1] ?? null,
+      description: String(play.text ?? ""),
+    };
+  });
 }
 
 export async function getQuarterStats(eventId: string, finished: boolean): Promise<QuarterStats> {

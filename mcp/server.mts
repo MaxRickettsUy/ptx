@@ -227,6 +227,10 @@ server.registerTool(
             problems.push(`${leg.player_name}: NBA legs can only cover the full game.`);
             return null;
           }
+          if ("firstTouchdown" in STATS[leg.stat] && ((leg.period ?? "game") !== "game" || leg.line !== 0.5)) {
+            problems.push(`${leg.player_name}: first_touchdown is a full-game yes/no market; save it with line 0.5 (over = scores the first TD).`);
+            return null;
+          }
           const game = await findGame(leg.event_id, leg.sport).catch(() => null);
           if (!game) {
             problems.push(`${leg.player_name}: no game found for event_id ${leg.event_id}.`);

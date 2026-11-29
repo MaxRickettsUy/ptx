@@ -2,7 +2,17 @@ import "server-only";
 
 import { listParlays, modelOf, settleLeg, settleParlay, type LegRow } from "./db";
 import { demoGameStats, demoQuarterStats, isDemoEvent } from "./demo";
-import { getGameStats, getQuarterStats, getScoreboard, headshotUrl, type Game, type GameStats, type QuarterStats } from "./espn";
+import {
+  getFirstTouchdown,
+  getGameStats,
+  getQuarterStats,
+  getScoreboard,
+  headshotUrl,
+  type FirstTouchdown,
+  type Game,
+  type GameStats,
+  type QuarterStats,
+} from "./espn";
 import { gradeLeg, gradeParlay, gradeQuarters, type Direction, type GameState, type LegStatus, type ParlayStatus } from "./grade";
 import type { SlipLabels } from "./labels";
 import { impliedPayout } from "./odds";
@@ -18,6 +28,8 @@ export type BoardLeg = {
   position: string | null;
   statShort: string;
   statLabel: string;
+  /** The bet in words when "over 0.5" would read oddly, as on a first-TD leg. */
+  betLabel: string | null;
   direction: Direction;
   line: number;
   /** Null for a full-game leg; otherwise the part of the game it covers, e.g. "Each quarter". */
@@ -131,6 +143,27 @@ export async function getBoard(): Promise<Board> {
     }),
   );
 
+  // First-TD legs are settled from the scoring plays. Null means no touchdown has been scored yet.
+  const firstTdEvents = new Set(
+    parlays.flatMap((p) =>
+      p.legs
+        .filter((l) => !l.result && isStatKey(l.stat) && "firstTouchdown" in STATS[l.stat] && !isDemoEvent(l.event_id))
+        .map((l) => l.event_id),
+    ),
+  );
+  const firstTds = new Map<string, FirstTouchdown | null>();
+  await Promise.all(
+    [...firstTdEvents].map(async (id) => {
+      const game = stats.get(id)?.game;
+      if (!game || game.state === "pre") return;
+      try {
+        firstTds.set(id, await getFirstTouchdown(id));
+      } catch (error) {
+        problems.push(`First touchdown unavailable for event ${id}: ${(error as Error).message}`);
+      }
+    }),
+  );
+
   const writes: Promise<void>[] = [];
 
   const view = parlays.map((parlay): BoardParlay => {
@@ -147,6 +180,7 @@ export async function getBoard(): Promise<Board> {
         position: leg.player_position,
         statShort: def?.short ?? leg.stat,
         statLabel: def?.label ?? leg.stat,
+        betLabel: def && "firstTouchdown" in def ? (leg.direction === "over" ? "First TD scorer" : "Not the first TD scorer") : null,
         direction: leg.direction,
         line,
         periodLabel: period === "game" ? null : PERIODS[period].label,
@@ -185,7 +219,22 @@ export async function getBoard(): Promise<Board> {
       let quarters: BoardLeg["quarters"] = null;
       let settleable = gameStats !== undefined;
 
-      if (period !== "game" && game.state !== "pre") {
+      if ("firstTouchdown" in def && game.state !== "pre") {
+        // Decided the moment anyone scores a touchdown; a game with none loses every "yes".
+        const first = firstTds.get(leg.event_id);
+        if (first === undefined) {
+          settleable = false;
+          status = "live";
+        } else {
+          value = first?.athleteId === leg.athlete_id ? 1 : 0;
+          const decided = first !== null || game.state === "post";
+          status = decided ? gradeLeg({ direction: leg.direction, line, value, state: "post", monotonic: true }) : "live";
+          if (first && !first.athleteId) {
+            settleable = false;
+            problems.push(`${leg.player_name}: ESPN names no scorer on the first touchdown (${first.description}), so this leg is not being settled automatically.`);
+          }
+        }
+      } else if (period !== "game" && game.state !== "pre") {
         const byQuarter = quarterStats.get(leg.event_id);
         const lines = byQuarter?.players[leg.athlete_id] ?? [];
         const done = byQuarter?.quartersDone ?? 0;

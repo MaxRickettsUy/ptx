@@ -968,7 +968,11 @@ function LegRow({ leg }: { leg: BoardLeg }) {
         </p>
       </div>
       <p className="mt-1 type-fine text-muted-foreground">
-        <span className="capitalize">{leg.direction}</span> {leg.line} {lowerFirst(leg.statLabel)}
+        {leg.betLabel ?? (
+          <>
+            <span className="capitalize">{leg.direction}</span> {leg.line} {lowerFirst(leg.statLabel)}
+          </>
+        )}
         {leg.periodLabel && `, ${lowerFirst(leg.periodLabel)}`}
         <span className="mx-1.5">·</span>
         {[leg.position, leg.team].filter(Boolean).join(", ")}
