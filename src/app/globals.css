@@ -47,11 +47,11 @@
   --font-sans: "SF Pro Text", system-ui, -apple-system, BlinkMacSystemFont, "Inter", sans-serif;
   --font-heading: "SF Pro Display", system-ui, -apple-system, BlinkMacSystemFont, "Inter", sans-serif;
 
-  --radius-xs: 5px;
-  --radius-sm: 8px;
-  --radius-md: 11px;
-  --radius-lg: 11px;
-  --radius-xl: 18px;
+  --radius-xs: 3px;
+  --radius-sm: 5px;
+  --radius-md: 7px;
+  --radius-lg: 7px;
+  --radius-xl: 10px;
 
   --animate-pulse-soft: pulse-soft 1.8s ease-in-out infinite;
 }
