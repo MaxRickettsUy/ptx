@@ -12,6 +12,7 @@ ptx tracks NFL and NBA player-prop parlays. Slips are built conversationally in 
 
 ```bash
 supabase start               # local Postgres via Docker; applies supabase/migrations
+pnpm db:pull                 # reset local DB and copy prod's data into it (scripts/db-pull.sh)
 pnpm dev                     # http://localhost:3000
 pnpm lint                    # eslint
 npx tsc --noEmit             # typecheck (no separate script)
