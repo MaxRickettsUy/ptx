@@ -317,6 +317,8 @@ const SORT_KEYS = [
   { key: "wager", label: "Wager", value: (p: BoardParlay) => p.wager },
   // High to low puts the bets you really placed first.
   { key: "locked", label: "Locked in", value: (p: BoardParlay) => (p.lockedIn ? 1 : 0) },
+  // High to low puts the winners first.
+  { key: "won", label: "Won", value: (p: BoardParlay) => (p.status === "won" ? 1 : 0) },
 ] as const;
 
 type SortKey = (typeof SORT_KEYS)[number]["key"];
