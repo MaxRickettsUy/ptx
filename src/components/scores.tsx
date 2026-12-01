@@ -224,8 +224,8 @@ function GameTable({ games, sort, sortHref }: { games: ScoreGame[]; sort: Sort; 
                 <td className={cn(cell, "whitespace-nowrap text-muted-foreground")}>
                   {new Date(game.date).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" })}
                 </td>
-                <td className={cn(cell, winner(game.away, game.home) && "font-semibold")}>{game.away.abbr}</td>
-                <td className={cn(cell, winner(game.home, game.away) && "font-semibold")}>{game.home.abbr}</td>
+                <td className={cn(cell, winner(game.away, game.home) && "font-semibold text-hit")}>{game.away.abbr}</td>
+                <td className={cn(cell, winner(game.home, game.away) && "font-semibold text-hit")}>{game.home.abbr}</td>
                 <td className={cn(cell, "text-right whitespace-nowrap")}>
                   {started ? `${game.away.score}–${game.home.score}` : "–"}
                 </td>
