@@ -51,7 +51,7 @@
   --radius-sm: 5px;
   --radius-md: 7px;
   --radius-lg: 7px;
-  --radius-xl: 10px;
+  --radius-xl: 6px;
 
   --animate-pulse-soft: pulse-soft 1.8s ease-in-out infinite;
 }
