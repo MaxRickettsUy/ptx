@@ -467,7 +467,7 @@ const PREVIEW_DOT: Record<"pending" | "live", string> = {
 const OUTCOME_EMOJI: Record<"won" | "lost" | "push", string> = { won: "💰", lost: "💀", push: "🤝" };
 const MARKED_LOST_EMOJI = "🗑️";
 // A slip that lost on a single leg gets a sadder mark than the skull.
-const LOST_BY_ONE_EMOJI = "😢";
+const LOST_BY_ONE_EMOJI = "😭";
 
 // What a slip looks like in a lane: enough to tell them apart and see how each is doing.
 // One mark per leg stands in for the legs themselves; the full slip opens beside the lanes.
