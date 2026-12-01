@@ -302,6 +302,7 @@ type SlipActions = {
 const SORT_KEYS = [
   { key: "kickoff", label: "Kickoff", value: null },
   { key: "legs", label: "Legs", value: (p: BoardParlay) => p.legs.length },
+  { key: "missed", label: "Missed legs", value: (p: BoardParlay) => p.legs.filter((l) => l.status === "lost").length },
   { key: "payout", label: "Payout", value: (p: BoardParlay) => p.payout },
   { key: "wager", label: "Wager", value: (p: BoardParlay) => p.wager },
   // High to low puts the bets you really placed first.
