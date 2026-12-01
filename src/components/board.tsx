@@ -466,6 +466,8 @@ const PREVIEW_DOT: Record<"pending" | "live", string> = {
 
 const OUTCOME_EMOJI: Record<"won" | "lost" | "push", string> = { won: "💰", lost: "💀", push: "🤝" };
 const MARKED_LOST_EMOJI = "🗑️";
+// A slip that lost on a single leg gets a sadder mark than the skull.
+const LOST_BY_ONE_EMOJI = "😢";
 
 // What a slip looks like in a lane: enough to tell them apart and see how each is doing.
 // One mark per leg stands in for the legs themselves; the full slip opens beside the lanes.
@@ -482,7 +484,14 @@ function SlipPreview({ parlay, selected, onSelect }: { parlay: BoardParlay; sele
     parlay.wager !== null && parlay.payout !== null ? `${formatMoney(parlay.wager)} pays ${formatMoney(parlay.payout)}` : null;
   const summary = [outcome, stake].filter(Boolean).join(" · ");
   const inPlay = parlay.status === "pending" || parlay.status === "live";
-  const emoji = parlay.markedLost ? MARKED_LOST_EMOJI : inPlay ? null : OUTCOME_EMOJI[parlay.status as keyof typeof OUTCOME_EMOJI];
+  const lostByOne = parlay.status === "lost" && parlay.legs.filter((l) => l.status === "lost").length === 1;
+  const emoji = parlay.markedLost
+    ? MARKED_LOST_EMOJI
+    : inPlay
+      ? null
+      : lostByOne
+        ? LOST_BY_ONE_EMOJI
+        : OUTCOME_EMOJI[parlay.status as keyof typeof OUTCOME_EMOJI];
   const dot = inPlay ? PREVIEW_DOT[parlay.status as keyof typeof PREVIEW_DOT] : null;
   const teams = slipTeams(parlay);
 
@@ -493,8 +502,12 @@ function SlipPreview({ parlay, selected, onSelect }: { parlay: BoardParlay; sele
       aria-pressed={selected}
       onClick={onSelect}
       className={cn(
-        "grid w-full shrink-0 cursor-pointer grid-cols-[minmax(0,1fr)] gap-2.5 border bg-card p-4 text-left transition-colors hover:bg-accent",
-        selected ? "border-primary" : parlay.lockedIn ? "border-hit" : "border-transparent",
+        "grid w-full shrink-0 cursor-pointer grid-cols-[minmax(0,1fr)] gap-2.5 border p-4 text-left transition-colors",
+        selected ? "border-primary" : "border-transparent",
+        // A winner is tinted green; mixed into the card colour so it stays as solid as the others.
+        parlay.status === "won"
+          ? "bg-[color-mix(in_oklab,var(--hit)_12%,var(--card))] hover:bg-[color-mix(in_oklab,var(--hit)_18%,var(--card))]"
+          : "bg-card hover:bg-accent",
       )}
     >
       <span className="flex items-center justify-between gap-3">
