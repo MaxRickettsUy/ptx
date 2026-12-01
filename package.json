@@ -7,7 +7,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "logos": "tsx scripts/download-team-logos.mts"
+    "logos": "tsx scripts/download-team-logos.mts",
+    "db:pull": "scripts/db-pull.sh"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
