@@ -347,7 +347,7 @@ function SortBar({ sort, onSort }: { sort: SlipSort; onSort: (sort: SlipSort) =>
   const [current, direction] = sort.split(":") as [SortKey, "asc" | "desc"];
   return (
     <div role="group" aria-label="Sort slips" className="mt-8 flex flex-wrap items-center gap-1 type-caption xl:mt-6">
-      <span className="mr-1 text-muted-foreground">Sort by</span>
+      <span className="mr-1 rounded-full bg-black/30 px-3 py-1 text-muted-foreground">Sort by</span>
       {SORT_KEYS.map(({ key, label }) => {
         const active = key === current;
         const flipped = direction === "asc" ? "desc" : "asc";
