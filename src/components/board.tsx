@@ -427,7 +427,7 @@ function Lanes({
                 {lane.empty}
               </p>
             ) : (
-              <div data-slot="lane-body" className="grid gap-3 sm:grid-cols-2 xl:flex xl:min-h-0 xl:flex-col xl:overflow-y-auto xl:overscroll-contain">
+              <div data-slot="lane-body" className="grid gap-3 sm:grid-cols-2 xl:flex xl:min-h-0 xl:flex-col xl:overflow-y-auto">
                 {slips.map((parlay) => (
                   <SlipPreview key={parlay.id} parlay={parlay} selected={parlay.id === selectedId} onSelect={() => onSelect(parlay.id)} />
                 ))}
