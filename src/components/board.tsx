@@ -1,6 +1,6 @@
 "use client";
 
-import { Circle, CircleCheck, CircleX, Copy, Lock } from "lucide-react";
+import { ChevronDown, Circle, CircleCheck, CircleX, Copy, Lock } from "lucide-react";
 import Link from "next/link";
 import type { IconType } from "react-icons";
 import { BsOpenai } from "react-icons/bs";
@@ -202,7 +202,9 @@ export function Board() {
               )}
 
               {day && <SortBar sort={sort} onSort={setSort} />}
-              {day && <Lanes parlays={slips} selectedId={selected?.id ?? null} onSelect={setSelectedId} />}
+              {day && (
+                <Lanes key={day.key} parlays={slips} past={day.past} selectedId={selected?.id ?? null} onSelect={setSelectedId} />
+              )}
             </div>
 
             {hasDetailColumn && day && (
@@ -282,11 +284,19 @@ function SidePanel({ board, days, activeKey }: { board: BoardData | null; days: 
   );
 }
 
-const LANES: { title: string; empty: string; statuses: ParlayStatus[]; className?: string }[] = [
-  { title: "Pending", empty: "Nothing waiting to start.", statuses: ["pending"] },
+// On a past day, the lanes still in play start collapsed: whatever is left in them is usually
+// a slip that never got graded, not something to watch.
+const LANES: { title: string; empty: string; statuses: ParlayStatus[]; collapsedWhenPast: boolean; className?: string }[] = [
+  { title: "Pending", empty: "Nothing waiting to start.", statuses: ["pending"], collapsedWhenPast: true },
   // Stacked on a phone, the live lane goes first since it's the one being watched.
-  { title: "In progress", empty: "Nothing in play right now.", statuses: ["live"], className: "order-first xl:order-none" },
-  { title: "Settled", empty: "Nothing settled yet.", statuses: ["won", "lost", "push"] },
+  {
+    title: "In progress",
+    empty: "Nothing in play right now.",
+    statuses: ["live"],
+    collapsedWhenPast: true,
+    className: "order-first xl:order-none",
+  },
+  { title: "Settled", empty: "Nothing settled yet.", statuses: ["won", "lost", "push"], collapsedWhenPast: false },
 ];
 
 type Stake = { wager: number | null; odds: number | null; multiplier: number | null; payout: number | null; labels: SlipLabels };
@@ -360,26 +370,59 @@ function SortBar({ sort, onSort }: { sort: SlipSort; onSort: (sort: SlipSort) =>
   );
 }
 
+// Any lane can be collapsed to its header. Side by side, a collapsed lane shrinks to a narrow
+// strip with its title running down it and the open lanes take the room. Which lanes are open
+// is kept per visit to a day (the board keys this by day), so leaving a day resets it.
 function Lanes({
   parlays,
+  past,
   selectedId,
   onSelect,
 }: {
   parlays: BoardParlay[];
+  past: boolean;
   selectedId: string | null;
   onSelect: (id: string) => void;
 }) {
+  const [toggled, setToggled] = useState<Record<string, boolean>>({});
+  const isCollapsed = (lane: (typeof LANES)[number]) => toggled[lane.title] ?? (past && lane.collapsedWhenPast);
+  const columns = LANES.map((lane) => (isCollapsed(lane) ? "auto" : "minmax(0,1fr)")).join(" ");
+
   return (
-    <div className="mt-4 grid items-start gap-5 xl:min-h-0 xl:flex-1 xl:grid-cols-3 xl:grid-rows-[minmax(0,1fr)]">
+    <div
+      style={{ "--lanes": columns } as React.CSSProperties}
+      className="mt-4 grid items-start gap-5 xl:min-h-0 xl:flex-1 xl:grid-cols-(--lanes) xl:grid-rows-[minmax(0,1fr)]"
+    >
       {LANES.map((lane) => {
         const slips = parlays.filter((p) => lane.statuses.includes(p.status));
+        const collapsed = isCollapsed(lane);
         return (
-          <section key={lane.title} className={cn("rounded-xl bg-black/30 p-3 xl:flex xl:h-full xl:flex-col", lane.className)} aria-label={lane.title}>
-            <h2 className="flex shrink-0 items-baseline justify-between px-3 pt-2 pb-4 font-heading type-tagline font-semibold">
-              {lane.title}
-              <span className="type-caption font-normal text-muted-foreground tabular-nums">{slips.length}</span>
+          <section
+            key={lane.title}
+            className={cn("rounded-xl bg-black/30 p-3 xl:flex xl:h-full xl:flex-col", collapsed && "xl:w-12 xl:px-0", lane.className)}
+            aria-label={lane.title}
+          >
+            <h2 className={cn("shrink-0 font-heading type-tagline font-semibold", collapsed && "xl:h-full")}>
+              <button
+                type="button"
+                aria-expanded={!collapsed}
+                onClick={() => setToggled((t) => ({ ...t, [lane.title]: !collapsed }))}
+                className={cn(
+                  "flex w-full cursor-pointer items-center gap-2 rounded-lg px-3 pt-2 text-left transition-colors hover:text-foreground",
+                  collapsed
+                    ? "pb-2 text-muted-foreground xl:h-full xl:items-center xl:px-0 xl:pt-3 xl:[writing-mode:vertical-rl]"
+                    : "pb-4",
+                )}
+              >
+                <ChevronDown
+                  aria-hidden
+                  className={cn("size-4 shrink-0 text-muted-foreground transition-transform", collapsed && "-rotate-90")}
+                />
+                <span className={cn("min-w-0 flex-1", collapsed && "xl:flex-none")}>{lane.title}</span>
+                <span className="type-caption font-normal text-muted-foreground tabular-nums">{slips.length}</span>
+              </button>
             </h2>
-            {slips.length === 0 ? (
+            {collapsed ? null : slips.length === 0 ? (
               <p className="rounded-xl border border-dashed px-6 py-10 text-center type-caption text-muted-foreground">
                 {lane.empty}
               </p>
