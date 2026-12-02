@@ -68,7 +68,7 @@ export function Watchlist() {
       </Sidebar>
       <SidebarInset>
         <section className="px-5 pt-16 pb-20 md:pt-8 xl:pt-2">
-          <div className="mx-auto w-full max-w-[1100px]">
+          <div className="mx-auto w-full max-w-[1320px]">
             <PageHeader>
               <div className="flex items-center gap-3">
                 <SidebarTrigger className="size-11 shrink-0 rounded-full bg-secondary/80 text-muted-foreground" />

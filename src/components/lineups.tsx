@@ -97,7 +97,7 @@ export function Lineups() {
           phone the stacked card would leave too little room, so the page scrolls as usual. */}
       <SidebarInset className="md:h-svh md:overflow-hidden">
         <section className="flex flex-1 flex-col px-5 py-20 md:min-h-0 md:pb-6 xl:pt-14">
-          <div className="mx-auto flex w-full max-w-[1100px] flex-1 flex-col md:min-h-0">
+          <div className="mx-auto flex w-full max-w-[1320px] flex-1 flex-col md:min-h-0">
             <div className="flex shrink-0 items-center gap-3">
               <SidebarTrigger className="size-11 shrink-0 rounded-full bg-secondary/80 text-muted-foreground" />
               <h1 className="min-w-0 font-heading type-display sm:type-hero">{league ? `${league.name}.` : "Fantasy lineups."}</h1>
