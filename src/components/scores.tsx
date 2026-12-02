@@ -1,6 +1,6 @@
 "use client";
 
-import { Circle, CircleCheck, CircleX } from "lucide-react";
+import { ChevronLeft, ChevronRight, Circle, CircleCheck, CircleX } from "lucide-react";
 import Link from "next/link";
 import { SiClaude } from "react-icons/si";
 import { useSearchParams } from "next/navigation";
@@ -117,6 +117,9 @@ export function Scores() {
               <h1 className="min-w-0 font-heading type-display sm:type-hero">
                 {data ? `Week ${data.week}.` : "Scores."}
               </h1>
+              {data && (
+                <WeekSteps week={data.week} weeks={data.weeks} linkTo={(week) => href(week, sort)} className="ml-auto" />
+              )}
             </div>
 
             {error && (
@@ -209,6 +212,42 @@ function WeekPanel({
         )}
       </SidebarContent>
     </Sidebar>
+  );
+}
+
+// Previous and next week beside the title, keeping the sort. A step past week 1 or the last
+// regular-season week is shown disabled rather than hidden, so the pair doesn't jump around.
+function WeekSteps({
+  week,
+  weeks,
+  linkTo,
+  className,
+}: {
+  week: number;
+  weeks: number;
+  linkTo: (week: number) => string;
+  className?: string;
+}) {
+  const step = (to: number, label: string, Icon: typeof ChevronLeft) => {
+    const style = "grid size-11 place-items-center rounded-full bg-secondary/80 text-muted-foreground";
+    if (to < 1 || to > weeks) {
+      return (
+        <span aria-disabled="true" aria-label={label} className={cn(style, "opacity-40")}>
+          <Icon className="size-5" />
+        </span>
+      );
+    }
+    return (
+      <Link href={linkTo(to)} aria-label={`${label}: week ${to}`} title={`Week ${to}`} className={cn(style, "transition-colors hover:text-foreground")}>
+        <Icon className="size-5" />
+      </Link>
+    );
+  };
+  return (
+    <nav aria-label="Weeks" className={cn("flex shrink-0 items-center gap-2", className)}>
+      {step(week - 1, "Previous week", ChevronLeft)}
+      {step(week + 1, "Next week", ChevronRight)}
+    </nav>
   );
 }
 
