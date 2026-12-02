@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { PanelHeader, SectionNav } from "@/components/section-nav";
+import { SeasonStats } from "@/components/stats";
 import {
   Sidebar,
   SidebarContent,
@@ -120,16 +121,17 @@ export function Scores() {
             )}
 
             {shown && shown.games.length > 0 && (
-              <GameTable
-                games={sortGames(shown.games, sort)}
-                sort={sort}
-                sortHref={(next) => href(requestedWeek ? Number(requestedWeek) : null, next)}
-              />
+              <>
+                <SortBar sort={sort} sortHref={(next) => href(requestedWeek ? Number(requestedWeek) : null, next)} />
+                <GameGrid games={sortGames(shown.games, sort)} />
+              </>
             )}
 
             {shown && shown.byes.length > 0 && (
-              <p className="mt-8 type-caption text-muted-foreground">On bye: {shown.byes.join(", ")}</p>
+              <p className="mt-6 type-caption text-muted-foreground">On bye: {shown.byes.join(", ")}</p>
             )}
+
+            <SeasonStats />
           </div>
         </section>
       </SidebarInset>
@@ -182,62 +184,87 @@ function WeekPanel({
   );
 }
 
-function GameTable({ games, sort, sortHref }: { games: ScoreGame[]; sort: Sort; sortHref: (sort: Sort) => string }) {
-  const cell = "px-3 py-2";
-  // Clicking Total flips between most and fewest points; Kickoff goes back to schedule order.
-  const totalNext: Sort = sort === "most" ? "fewest" : "most";
-  const sortLink = (label: string, next: Sort, active: boolean, arrow: string) => (
-    <Link href={sortHref(next)} replace scroll={false} className={cn("hover:text-foreground", active && "text-foreground")}>
-      {label}
-      {active && <span aria-hidden> {arrow}</span>}
-    </Link>
+// The same pills as the board's sort bar. Kickoff is schedule order; the points sorts put
+// games yet to start last.
+const SORT_LABELS: Record<Sort, string> = { kickoff: "Kickoff", most: "Most points", fewest: "Fewest points" };
+
+function SortBar({ sort, sortHref }: { sort: Sort; sortHref: (sort: Sort) => string }) {
+  return (
+    <div role="group" aria-label="Sort games" className="mt-8 flex flex-wrap items-center gap-1 type-caption">
+      <span className="mr-1 rounded-full bg-black/30 px-3 py-1 text-muted-foreground">Sort by</span>
+      {SORTS.map((key) => (
+        <Link
+          key={key}
+          href={sortHref(key)}
+          replace
+          scroll={false}
+          aria-current={key === sort ? "true" : undefined}
+          className={cn(
+            "rounded-full px-3 py-1 transition-colors",
+            key === sort ? "bg-secondary text-foreground" : "text-muted-foreground hover:text-foreground",
+          )}
+        >
+          {SORT_LABELS[key]}
+        </Link>
+      ))}
+    </div>
   );
+}
+
+// A full week is sixteen games, so four across makes a 4×4 grid; byes leave the last row short.
+function GameGrid({ games }: { games: ScoreGame[] }) {
+  return (
+    <ul className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      {games.map((game) => (
+        <li key={game.id}>
+          <GameCard game={game} />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function GameCard({ game }: { game: ScoreGame }) {
+  const started = game.state !== "pre";
+  const final = game.state === "post";
+  const kickoff = new Date(game.date).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" });
+  const row = (team: ScoreGame["home"], other: ScoreGame["home"]) => {
+    const won = final && team.score > other.score;
+    return (
+      <div className={cn("flex items-center gap-2.5", won ? "font-semibold text-hit" : final && "text-muted-foreground")}>
+        {/* Small local files, so next/image would add nothing; a missing logo hides itself. */}
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src={`/team-logos/nfl/${team.abbr.toLowerCase()}.png`}
+          alt=""
+          width={24}
+          height={24}
+          onError={(e) => (e.currentTarget.hidden = true)}
+          className="size-6 object-contain"
+        />
+        <span className="flex-1">{team.abbr}</span>
+        <span className="type-tagline tabular-nums">{started ? team.score : ""}</span>
+      </div>
+    );
+  };
 
   return (
-    <div className="mt-8 overflow-x-auto rounded-xl border">
-      <table className="w-full type-caption tabular-nums">
-        <thead className="border-b bg-card text-left text-muted-foreground">
-          <tr>
-            <th scope="col" className={cn(cell, "font-normal")} aria-sort={sort === "kickoff" ? "ascending" : undefined}>
-              {sortLink("Kickoff", "kickoff", sort === "kickoff", "↑")}
-            </th>
-            <th scope="col" className={cn(cell, "font-normal")}>Away</th>
-            <th scope="col" className={cn(cell, "font-normal")}>Home</th>
-            <th scope="col" className={cn(cell, "text-right font-normal")}>Score</th>
-            <th
-              scope="col"
-              className={cn(cell, "text-right font-normal")}
-              aria-sort={sort === "most" ? "descending" : sort === "fewest" ? "ascending" : undefined}
-            >
-              {sortLink("Total", totalNext, sort !== "kickoff", sort === "most" ? "↓" : "↑")}
-            </th>
-            <th scope="col" className={cn(cell, "font-normal")}>Status</th>
-          </tr>
-        </thead>
-        <tbody>
-          {games.map((game) => {
-            const started = game.state !== "pre";
-            const final = game.state === "post";
-            const winner = (team: ScoreGame["home"], other: ScoreGame["home"]) => final && team.score > other.score;
-            return (
-              <tr key={game.id} className="even:bg-card hover:bg-muted/40">
-                <td className={cn(cell, "whitespace-nowrap text-muted-foreground")}>
-                  {new Date(game.date).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" })}
-                </td>
-                <td className={cn(cell, winner(game.away, game.home) && "font-semibold text-hit")}>{game.away.abbr}</td>
-                <td className={cn(cell, winner(game.home, game.away) && "font-semibold text-hit")}>{game.home.abbr}</td>
-                <td className={cn(cell, "text-right whitespace-nowrap")}>
-                  {started ? `${game.away.score}–${game.home.score}` : "–"}
-                </td>
-                <td className={cn(cell, "text-right font-semibold")}>{started ? game.total : "–"}</td>
-                <td className={cn(cell, "whitespace-nowrap", game.state === "in" ? "text-primary" : "text-muted-foreground")}>
-                  {started ? game.detail : "Scheduled"}
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>
+    <article
+      aria-label={`${game.away.abbr} at ${game.home.abbr}`}
+      className="grid gap-2 rounded-xl border bg-card px-4 py-3 type-caption"
+    >
+      {row(game.away, game.home)}
+      {row(game.home, game.away)}
+      <div className="flex items-center justify-between gap-3 border-t pt-2 type-fine tabular-nums">
+        <span className={cn(game.state === "in" ? "text-primary" : "text-muted-foreground")}>
+          {started ? game.detail : kickoff}
+        </span>
+        {started && (
+          <span className="text-muted-foreground">
+            Total <span className="font-semibold text-foreground">{game.total}</span>
+          </span>
+        )}
+      </div>
+    </article>
   );
 }

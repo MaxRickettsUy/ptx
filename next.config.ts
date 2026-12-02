@@ -10,6 +10,10 @@ const nextConfig: NextConfig = {
     // Nudges coding agents when a Next.js release fixes a security advisory.
     agentUpgrade: "security",
   },
+  // Season stats now live under the week's scores.
+  async redirects() {
+    return [{ source: "/stats", destination: "/scores", permanent: true }];
+  },
   turbopack: {
     rules: {
       "*.css": {
