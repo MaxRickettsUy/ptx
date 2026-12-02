@@ -1,4 +1,6 @@
+import { listPredictions } from "./db";
 import { getGameStats, headshotUrl, type ScoreGame } from "./espn";
+import { isModel, type Model } from "./labels";
 
 const HOUR = 60 * 60 * 1000;
 
@@ -48,4 +50,61 @@ export async function getMultiTdScorers(games: ScoreGame[]): Promise<{ scorers: 
   );
   const scorers = perGame.flat().sort((a, b) => b.touchdowns - a.touchdowns || a.name.localeCompare(b.name));
   return { scorers, problem: failed.length ? `Couldn't load the box score for ${failed.join(", ")}.` : null };
+}
+
+export type Prediction = {
+  id: string;
+  athleteId: string;
+  name: string;
+  team: string;
+  headshot: string | null;
+  game: string;
+  probability: number;
+  note: string | null;
+  model: Model | null;
+  /** Touchdowns so far once the game has started, else null. */
+  touchdowns: number | null;
+  /** Hit or missed once the game is final; live while it's on; pending before kickoff. */
+  status: "pending" | "live" | "hit" | "missed";
+};
+
+/**
+ * The week's 2+ TD predictions, graded against each game's box score: hit as soon as the player
+ * reaches two, missed if the game ends without it. A pick whose box score can't be read stays live.
+ */
+export async function getTwoPlusTdPredictions(games: ScoreGame[]): Promise<Prediction[]> {
+  const byId = new Map(games.map((g) => [g.id, g]));
+  const rows = (await listPredictions([...byId.keys()])).filter((row) => row.market === "two_plus_td");
+  return Promise.all(
+    rows.map(async (row): Promise<Prediction> => {
+      const game = byId.get(row.event_id)!;
+      let touchdowns: number | null = null;
+      if (game.state !== "pre") {
+        const stats = await getGameStats(game.id, "nfl", game.state === "post" ? HOUR : undefined).catch(() => null);
+        const line = stats?.players[row.athlete_id]?.line;
+        touchdowns = stats ? (line ? line.rushTd + line.recTd : 0) : null;
+      }
+      const status =
+        touchdowns !== null && touchdowns >= 2
+          ? "hit"
+          : game.state === "pre"
+            ? "pending"
+            : game.state === "post" && touchdowns !== null
+              ? "missed"
+              : "live";
+      return {
+        id: row.id,
+        athleteId: row.athlete_id,
+        name: row.player_name,
+        team: row.team_abbr,
+        headshot: headshotUrl(row.athlete_id, "nfl"),
+        game: game.label,
+        probability: row.probability,
+        note: row.note,
+        model: isModel(row.model) ? row.model : null,
+        touchdowns,
+        status,
+      };
+    }),
+  );
 }

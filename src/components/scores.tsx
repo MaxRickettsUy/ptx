@@ -1,6 +1,8 @@
 "use client";
 
+import { Circle, CircleCheck, CircleX } from "lucide-react";
 import Link from "next/link";
+import { SiClaude } from "react-icons/si";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { PanelHeader, SectionNav } from "@/components/section-nav";
@@ -22,7 +24,7 @@ import {
 } from "@/components/ui/sidebar";
 import { useStoredFlag } from "@/hooks/use-stored-flag";
 import type { ScoreGame, WeekScores } from "@/lib/espn";
-import type { MultiTdScorer } from "@/lib/scorers";
+import type { MultiTdScorer, Prediction } from "@/lib/scorers";
 import { cn } from "@/lib/utils";
 
 const LIVE_POLL_MS = 15_000;
@@ -33,6 +35,7 @@ type ScoresData = WeekScores & {
   fetchedAt: string;
   totalsProblem?: string | null;
   multiTd?: { scorers: MultiTdScorer[]; problem: string | null };
+  predictions?: Prediction[];
 };
 
 type Sort = "kickoff" | "most" | "fewest";
@@ -139,6 +142,8 @@ export function Scores() {
 
             {shown?.totalsProblem && <p className="mt-2 type-fine text-muted-foreground">{shown.totalsProblem}</p>}
 
+            {shown?.predictions && shown.predictions.length > 0 && <Predictions predictions={shown.predictions} />}
+
             {shown?.multiTd && shown.games.some((g) => g.state !== "pre") && <MultiTdScorers {...shown.multiTd} />}
           </div>
         </section>
@@ -229,6 +234,92 @@ function GameGrid({ games }: { games: ScoreGame[] }) {
         </li>
       ))}
     </ul>
+  );
+}
+
+// A model's 2+ TD picks for the week, most likely first. Each card carries the model's logo and,
+// once its game starts, the player's touchdowns so far and a hit or miss mark like a parlay leg.
+function Predictions({ predictions }: { predictions: Prediction[] }) {
+  const decided = predictions.filter((p) => p.status === "hit" || p.status === "missed");
+  const hits = decided.filter((p) => p.status === "hit").length;
+  return (
+    <section aria-labelledby="predictions-heading" className="mt-12">
+      <h2 id="predictions-heading" className="flex items-baseline gap-3 font-heading type-tagline font-semibold">
+        Claude&apos;s 2+ TD picks
+        {decided.length > 0 && (
+          <span className="type-caption font-normal text-muted-foreground tabular-nums">
+            {hits} of {decided.length} hit
+          </span>
+        )}
+      </h2>
+      <ul className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        {predictions.map((p) => (
+          <li key={p.id} className="grid gap-2 rounded-xl border bg-card px-4 py-3">
+            <div className="flex items-center gap-3">
+              {/* ESPN's CDN headshot; a missing one hides itself. */}
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={p.headshot ?? ""}
+                alt=""
+                width={40}
+                height={40}
+                onError={(e) => (e.currentTarget.style.visibility = "hidden")}
+                className="size-10 shrink-0 rounded-full bg-secondary object-cover"
+              />
+              <span className="grid min-w-0 flex-1 gap-0.5">
+                <span className="truncate type-caption font-semibold">{p.name}</span>
+                <span className="flex items-center gap-1.5 type-fine text-muted-foreground">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={`/team-logos/nfl/${p.team.toLowerCase()}.png`}
+                    alt=""
+                    width={14}
+                    height={14}
+                    onError={(e) => (e.currentTarget.hidden = true)}
+                    className="size-3.5 object-contain"
+                  />
+                  <span className="truncate">{p.game}</span>
+                </span>
+              </span>
+              {p.model === "claude" && <SiClaude role="img" aria-label="Claude's pick" className="size-4 shrink-0 self-start text-[#D97757]" />}
+            </div>
+            {p.note && <p className="line-clamp-2 type-fine text-muted-foreground">{p.note}</p>}
+            <div className="flex items-center justify-between gap-3 border-t pt-2 type-fine tabular-nums">
+              <span className="text-muted-foreground">
+                Chance <span className="font-semibold text-foreground">{Math.round(p.probability * 100)}%</span>
+              </span>
+              <PickMark prediction={p} />
+            </div>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+// Before kickoff an empty circle; then the touchdowns so far, with a check once he reaches two
+// or an X if his game ends short of it.
+function PickMark({ prediction: p }: { prediction: Prediction }) {
+  const tds = p.touchdowns === null ? null : `${p.touchdowns} TD`;
+  if (p.status === "hit")
+    return (
+      <span className="flex items-center gap-1.5 font-semibold text-hit">
+        {tds}
+        <CircleCheck role="img" aria-label="Hit" className="size-4" />
+      </span>
+    );
+  if (p.status === "missed")
+    return (
+      <span className="flex items-center gap-1.5 text-miss">
+        {tds}
+        <CircleX role="img" aria-label="Missed" className="size-4" />
+      </span>
+    );
+  return (
+    <span className={cn("flex items-center gap-1.5", p.status === "live" ? "text-primary" : "text-muted-foreground")}>
+      {p.status === "live" ? tds : "Not started"}
+      <Circle role="img" aria-label={p.status === "live" ? "In progress" : "Pending"} className="size-4 opacity-60" />
+    </span>
   );
 }
 
