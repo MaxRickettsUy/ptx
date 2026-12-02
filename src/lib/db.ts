@@ -107,6 +107,38 @@ export async function createParlay(input: {
   return parlayId;
 }
 
+export type LegWithSlip = LegRow & { parlay_name: string };
+
+const legWithSlip = ({ parlays, ...leg }: LegRow & { parlays: { name: string } | null }): LegWithSlip => ({
+  ...leg,
+  parlay_name: parlays?.name ?? "",
+});
+
+/** One leg by id, or a player's legs in one game across every slip, each with its slip's name. */
+export async function findLegs(match: { id: string } | { athleteId: string; eventId: string }): Promise<LegWithSlip[]> {
+  let query = db().from("legs").select("*, parlays(name)");
+  query = "id" in match ? query.eq("id", match.id) : query.eq("athlete_id", match.athleteId).eq("event_id", match.eventId);
+  const { data, error } = await query.order("created_at", { ascending: false });
+  if (error) throw new Error(error.message);
+  return (data ?? []).map((row) => legWithSlip(row as unknown as LegRow & { parlays: { name: string } | null }));
+}
+
+export type LegChanges = Partial<Pick<LegRow, "stat" | "direction" | "line" | "period">>;
+
+/**
+ * Changes what a saved leg bets on. Any result already stored for the leg and its slip is cleared,
+ * since the board treats a stored result as final; it grades both again on its next read.
+ */
+export async function updateLeg(leg: LegRow, changes: LegChanges): Promise<void> {
+  const { error } = await db()
+    .from("legs")
+    .update({ ...changes, result: null, final_value: null, quarter_values: null })
+    .eq("id", leg.id);
+  if (error) throw new Error(error.message);
+  const { error: parlayError } = await db().from("parlays").update({ result: null, settled_at: null }).eq("id", leg.parlay_id);
+  if (parlayError) throw new Error(parlayError.message);
+}
+
 export async function deleteParlay(id: string): Promise<void> {
   const { error } = await db().from("parlays").delete().eq("id", id);
   if (error) throw new Error(error.message);

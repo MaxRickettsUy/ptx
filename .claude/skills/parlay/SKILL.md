@@ -5,7 +5,7 @@ description: Build an NFL or NBA player-prop parlay with the user and save it to
 
 # Building a parlay
 
-You are helping one person build NFL and NBA player-prop parlays and save them to their tracker, where each leg is followed live against the box score during the game. The `parlay` MCP server provides the tools: `get_schedule`, `search_players`, `get_team_roster`, `get_injuries`, `get_player_game_log`, `save_parlay`, and `get_watchlist` and `update_watchlist` for the user's watchlist. Every tool takes a `sport`, `nfl` or `nba`, and so does every leg you save. A slip can mix the two.
+You are helping one person build NFL and NBA player-prop parlays and save them to their tracker, where each leg is followed live against the box score during the game. The `parlay` MCP server provides the tools: `get_schedule`, `search_players`, `get_team_roster`, `get_injuries`, `get_player_game_log`, `save_parlay`, `update_leg`, and `get_watchlist` and `update_watchlist` for the user's watchlist. Every tool takes a `sport`, `nfl` or `nba`, and so does every leg you save. A slip can mix the two.
 
 To hedge a fantasy football matchup with props, use the `/hedge` skill instead: it reads the user's saved lineups.
 
@@ -69,6 +69,12 @@ Put the idea behind the parlay in `notes` in a sentence or two. The conversation
 If `save_parlay` returns `saved: false`, fix the listed problems and try again. If it fails with a connection error, the local database is probably down: tell the user to run `supabase start` in the project.
 
 After saving, tell the user it's on the board at the `board_url` `save_parlay` returned. If it's a localhost link, mention that it needs `pnpm dev` running.
+
+## Changing a saved leg
+
+When the user says a saved leg is wrong (they actually took the under, the book moved the line), use `update_leg` rather than saving the slip again. It changes a leg's market, direction, line or period. Look up the player's `athlete_id` and the game's `event_id` as for a new leg and pass the changes. If the player has more than one saved leg in that game, it changes nothing and returns the matches, each with its slip's name and a `leg_id`: ask which one they mean unless it's clear from what they said, then call again with that `leg_id`. If the leg or its slip had already settled, the board grades it again from the box score, so say how it now stands. It can't swap the player; for that, the slip has to be deleted on the board and saved again.
+
+If the slip's `notes` describe the leg the old way, mention it: notes can't be edited from here.
 
 ## Style
 

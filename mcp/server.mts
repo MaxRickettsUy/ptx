@@ -11,11 +11,15 @@ import {
   addToWatchlist,
   createParlay,
   findLeague,
+  findLegs,
   listLeagues,
   listWatchlist,
   removeFromWatchlist,
   saveLeague,
   saveLineup,
+  updateLeg,
+  type LegChanges,
+  type LegWithSlip,
   type NewLineupPlayer,
   type NewWatchlistPlayer,
 } from "../src/lib/db";
@@ -23,7 +27,7 @@ import { getGameLog, getGameStats, getInjuries, getRoster, getScoreboard, getTea
 import { SCORING, SCORING_KEYS, SLOT_KEYS, SLOTS, canFill } from "../src/lib/fantasy";
 import { getLineups, type LineupPlayer, type LineupSide } from "../src/lib/lineups";
 import { MODELS, type Model } from "../src/lib/labels";
-import { PERIOD_KEYS, SPORTS, STAT_KEYS, STATS, statsFor, type Sport } from "../src/lib/stats";
+import { PERIOD_KEYS, SPORTS, STAT_KEYS, STATS, isPeriodKey, isStatKey, statsFor, type PeriodKey, type Sport, type StatKey } from "../src/lib/stats";
 
 // Claude Code writes to the hosted database when .env.production.local exists (the same file
 // `next start` reads), while `pnpm dev` keeps using the local one in .env.local.
@@ -63,6 +67,17 @@ async function findGame(eventId: string, sport: Sport): Promise<Game> {
 }
 
 const sportInput = z.enum(SPORTS).describe("nfl or nba");
+
+// What a leg's market has to satisfy beyond its schema: shared by save_parlay and update_leg.
+function marketProblem(leg: { sport: Sport; stat: StatKey; period: PeriodKey; line: number; player_name: string }): string | null {
+  if (STATS[leg.stat].sport !== leg.sport) return `${leg.player_name}: ${leg.stat} is not tracked for the ${leg.sport.toUpperCase()}.`;
+  // Quarter lines are rebuilt from NFL play-by-play only, so an NBA leg couldn't be graded.
+  if (leg.sport === "nba" && leg.period !== "game") return `${leg.player_name}: NBA legs can only cover the full game.`;
+  if ("firstTouchdown" in STATS[leg.stat] && (leg.period !== "game" || leg.line !== 0.5)) {
+    return `${leg.player_name}: first_touchdown is a full-game yes/no market; save it with line 0.5 (over = scores the first TD).`;
+  }
+  return null;
+}
 
 server.registerTool(
   "get_schedule",
@@ -218,17 +233,9 @@ server.registerTool(
       }
       const resolved = await Promise.all(
         legs.map(async (leg) => {
-          if (STATS[leg.stat].sport !== leg.sport) {
-            problems.push(`${leg.player_name}: ${leg.stat} is not tracked for the ${leg.sport.toUpperCase()}.`);
-            return null;
-          }
-          // Quarter lines are rebuilt from NFL play-by-play only, so an NBA leg couldn't be graded.
-          if (leg.sport === "nba" && (leg.period ?? "game") !== "game") {
-            problems.push(`${leg.player_name}: NBA legs can only cover the full game.`);
-            return null;
-          }
-          if ("firstTouchdown" in STATS[leg.stat] && ((leg.period ?? "game") !== "game" || leg.line !== 0.5)) {
-            problems.push(`${leg.player_name}: first_touchdown is a full-game yes/no market; save it with line 0.5 (over = scores the first TD).`);
+          const market = marketProblem({ ...leg, period: leg.period ?? "game" });
+          if (market) {
+            problems.push(market);
             return null;
           }
           const game = await findGame(leg.event_id, leg.sport).catch(() => null);
@@ -275,6 +282,81 @@ server.registerTool(
         labels: { human: human_involved, model: model_involved ? (model ?? connectedModel()) : null, mock: mock ?? false },
       });
       return { saved: true, parlay_id: parlayId, board_url: BOARD_URL, legs: valid };
+    }),
+);
+
+// How a leg reads back to the model when it has to pick one or confirm a change.
+const describeLeg = (leg: LegWithSlip) => ({
+  leg_id: leg.id,
+  parlay_id: leg.parlay_id,
+  parlay_name: leg.parlay_name,
+  player_name: leg.player_name,
+  game: leg.game_label,
+  stat: leg.stat,
+  direction: leg.direction,
+  line: Number(leg.line),
+  period: leg.period,
+  settled: leg.result,
+});
+
+server.registerTool(
+  "update_leg",
+  {
+    description:
+      "Change a leg on a slip that's already saved, e.g. when the user actually bet the under or the book moved the line. It changes the market, direction, line or period; to swap the player, tell the user to delete the slip on the board and save it again. Find the leg with athlete_id and event_id (from search_players and get_schedule); if that player has more than one leg in that game, nothing is changed and the matches come back with their leg_id, so ask the user which one they mean and call again with leg_id. A leg or slip that had already settled is graded again on the board's next load. Confirm the change with the user before calling.",
+    inputSchema: {
+      leg_id: z.string().optional().describe("The leg to change, as an earlier update_leg call returned it. Pass this or athlete_id with event_id."),
+      athlete_id: z.string().optional().describe("ESPN athlete id of the leg's player, as search_players returns it"),
+      event_id: z.string().optional().describe("ESPN event id of the leg's game, as get_schedule returns it"),
+      stat: z.enum(STAT_KEYS).optional().describe("New market"),
+      direction: z.enum(["over", "under"]).optional().describe("New direction"),
+      line: z.number().optional().describe("New line, exactly as the user gave it. Record '60+' as 59.5."),
+      period: z.enum(PERIOD_KEYS).optional().describe("New period; NFL only, as in save_parlay"),
+    },
+  },
+  ({ leg_id, athlete_id, event_id, stat, direction, line, period }) =>
+    respond(async () => {
+      const changes: LegChanges = {
+        ...(stat && { stat }),
+        ...(direction && { direction }),
+        ...(line !== undefined && { line }),
+        ...(period && { period }),
+      };
+      if (Object.keys(changes).length === 0) return { updated: false, problems: ["Pass at least one of stat, direction, line or period to change."] };
+
+      let legs: LegWithSlip[];
+      if (leg_id) legs = await findLegs({ id: leg_id });
+      else if (athlete_id && event_id) legs = await findLegs({ athleteId: athlete_id, eventId: event_id });
+      else return { updated: false, problems: ["Pass leg_id, or athlete_id with event_id, to say which leg to change."] };
+
+      if (legs.length === 0) return { updated: false, problems: ["No saved leg matches. Check the ids with search_players and get_schedule."] };
+      if (legs.length > 1) {
+        return {
+          updated: false,
+          problems: ["That player has more than one saved leg in this game. Ask the user which one, then call again with its leg_id."],
+          matches: legs.map(describeLeg),
+        };
+      }
+
+      const [leg] = legs;
+      const next = {
+        sport: leg.sport,
+        stat: changes.stat ?? leg.stat,
+        period: changes.period ?? leg.period,
+        line: changes.line ?? Number(leg.line),
+        player_name: leg.player_name,
+      };
+      if (!isStatKey(next.stat) || !isPeriodKey(next.period)) return { updated: false, problems: [`${leg.player_name}: this leg's market is no longer tracked.`] };
+      const problem = marketProblem({ ...next, stat: next.stat, period: next.period });
+      if (problem) return { updated: false, problems: [problem] };
+
+      await updateLeg(leg, changes);
+      return {
+        updated: true,
+        was: describeLeg(leg),
+        now: describeLeg({ ...leg, ...changes, result: null }),
+        board_url: BOARD_URL,
+      };
     }),
 );
 
