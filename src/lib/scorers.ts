@@ -52,8 +52,13 @@ export async function getMultiTdScorers(games: ScoreGame[]): Promise<{ scorers: 
   return { scorers, problem: failed.length ? `Couldn't load the box score for ${failed.join(", ")}.` : null };
 }
 
+/** What a prediction can be about: 2+ rushing and receiving TDs, or the game's first TD of any kind. */
+export const PREDICTION_MARKETS = ["two_plus_td", "first_td"] as const;
+export type PredictionMarket = (typeof PREDICTION_MARKETS)[number];
+
 export type Prediction = {
   id: string;
+  market: PredictionMarket;
   athleteId: string;
   name: string;
   team: string;
@@ -62,38 +67,58 @@ export type Prediction = {
   probability: number;
   note: string | null;
   model: Model | null;
-  /** Touchdowns so far once the game has started, else null. */
-  touchdowns: number | null;
-  /** Hit or missed once the game is final; live while it's on; pending before kickoff. */
+  /** What happened so far, once the game has started: "1 TD" for a 2+ pick, the first scorer's name for a first-TD pick. */
+  result: string | null;
+  /** Pending before kickoff, live until decided, then hit or missed. */
   status: "pending" | "live" | "hit" | "missed";
 };
 
 /**
- * The week's 2+ TD predictions, graded against each game's box score: hit as soon as the player
- * reaches two, missed if the game ends without it. A pick whose box score can't be read stays live.
+ * The week's predictions, graded as their games go. A 2+ TD pick hits as soon as the player reaches
+ * two and misses if his game ends short. A first-TD pick is decided by the game's first touchdown
+ * (from `firstTd`, getFirstTdScorers' result), and misses if the game ends without one. A pick
+ * whose game data can't be read stays live.
  */
-export async function getTwoPlusTdPredictions(games: ScoreGame[]): Promise<Prediction[]> {
+export async function getPredictions(
+  games: ScoreGame[],
+  firstTd: Record<string, FirstTdScorer | null>,
+): Promise<Prediction[]> {
   const byId = new Map(games.map((g) => [g.id, g]));
-  const rows = (await listPredictions([...byId.keys()])).filter((row) => row.market === "two_plus_td");
+  const rows = (await listPredictions([...byId.keys()])).filter((row) =>
+    (PREDICTION_MARKETS as readonly string[]).includes(row.market),
+  );
   return Promise.all(
     rows.map(async (row): Promise<Prediction> => {
       const game = byId.get(row.event_id)!;
-      let touchdowns: number | null = null;
-      if (game.state !== "pre") {
+      const market = row.market as PredictionMarket;
+      let result: string | null = null;
+      let status: Prediction["status"] = game.state === "pre" ? "pending" : "live";
+
+      if (game.state !== "pre" && market === "two_plus_td") {
         const stats = await getGameStats(game.id, "nfl", game.state === "post" ? HOUR : undefined).catch(() => null);
-        const line = stats?.players[row.athlete_id]?.line;
-        touchdowns = stats ? (line ? line.rushTd + line.recTd : 0) : null;
+        if (stats) {
+          const line = stats.players[row.athlete_id]?.line;
+          const touchdowns = line ? line.rushTd + line.recTd : 0;
+          result = `${touchdowns} TD`;
+          if (touchdowns >= 2) status = "hit";
+          else if (game.state === "post") status = "missed";
+        }
       }
-      const status =
-        touchdowns !== null && touchdowns >= 2
-          ? "hit"
-          : game.state === "pre"
-            ? "pending"
-            : game.state === "post" && touchdowns !== null
-              ? "missed"
-              : "live";
+
+      if (game.state !== "pre" && market === "first_td" && row.event_id in firstTd) {
+        const scorer = firstTd[row.event_id];
+        if (scorer) {
+          result = scorer.name;
+          status = scorer.athleteId === row.athlete_id ? "hit" : "missed";
+        } else if (game.state === "post") {
+          result = "No touchdowns";
+          status = "missed";
+        }
+      }
+
       return {
         id: row.id,
+        market,
         athleteId: row.athlete_id,
         name: row.player_name,
         team: row.team_abbr,
@@ -102,7 +127,7 @@ export async function getTwoPlusTdPredictions(games: ScoreGame[]): Promise<Predi
         probability: row.probability,
         note: row.note,
         model: isModel(row.model) ? row.model : null,
-        touchdowns,
+        result,
         status,
       };
     }),

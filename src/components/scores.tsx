@@ -144,7 +144,20 @@ export function Scores() {
 
             {shown?.totalsProblem && <p className="mt-2 type-fine text-muted-foreground">{shown.totalsProblem}</p>}
 
-            {shown?.predictions && shown.predictions.length > 0 && <Predictions predictions={shown.predictions} />}
+            {shown?.predictions && (
+              <>
+                <Predictions
+                  id="two-plus-td-picks"
+                  title="Claude's 2+ TD picks"
+                  predictions={shown.predictions.filter((p) => p.market === "two_plus_td")}
+                />
+                <Predictions
+                  id="first-td-picks"
+                  title="Claude's first TD picks"
+                  predictions={shown.predictions.filter((p) => p.market === "first_td")}
+                />
+              </>
+            )}
 
             {shown?.multiTd && shown.games.some((g) => g.state !== "pre") && <MultiTdScorers {...shown.multiTd} />}
           </div>
@@ -240,15 +253,16 @@ function GameGrid({ games, firstTd }: { games: ScoreGame[]; firstTd: Record<stri
   );
 }
 
-// A model's 2+ TD picks for the week, most likely first. Each card carries the model's logo and,
-// once its game starts, the player's touchdowns so far and a hit or miss mark like a parlay leg.
-function Predictions({ predictions }: { predictions: Prediction[] }) {
+// One market's picks for the week (2+ TDs or the first TD), most likely first. Each card carries the
+// model's logo and, once its game starts, what's happened so far and a hit or miss mark like a parlay leg.
+function Predictions({ id, title, predictions }: { id: string; title: string; predictions: Prediction[] }) {
+  if (predictions.length === 0) return null;
   const decided = predictions.filter((p) => p.status === "hit" || p.status === "missed");
   const hits = decided.filter((p) => p.status === "hit").length;
   return (
-    <section aria-labelledby="predictions-heading" className="mt-12">
-      <h2 id="predictions-heading" className="flex items-baseline gap-3 font-heading type-tagline font-semibold">
-        Claude&apos;s 2+ TD picks
+    <section aria-labelledby={`${id}-heading`} className="mt-12">
+      <h2 id={`${id}-heading`} className="flex items-baseline gap-3 font-heading type-tagline font-semibold">
+        {title}
         {decided.length > 0 && (
           <span className="type-caption font-normal text-muted-foreground tabular-nums">
             {hits} of {decided.length} hit
@@ -300,27 +314,29 @@ function Predictions({ predictions }: { predictions: Prediction[] }) {
   );
 }
 
-// Before kickoff an empty circle; then the touchdowns so far, with a check once he reaches two
-// or an X if his game ends short of it.
+// Before kickoff an empty circle. Then what's happened so far: a 2+ TD pick shows his touchdowns,
+// a first-TD pick shows who scored first. A check when it hits, an X when it misses.
 function PickMark({ prediction: p }: { prediction: Prediction }) {
-  const tds = p.touchdowns === null ? null : `${p.touchdowns} TD`;
+  const shown = p.market === "first_td" && p.status === "live" ? "No TD yet" : p.result;
   if (p.status === "hit")
     return (
       <span className="flex items-center gap-1.5 font-semibold text-hit">
-        {tds}
+        <span className="truncate">{shown}</span>
         <CircleCheck role="img" aria-label="Hit" className="size-4" />
       </span>
     );
   if (p.status === "missed")
     return (
       <span className="flex items-center gap-1.5 text-miss">
-        {tds}
+        <span className="truncate" title={p.market === "first_td" && shown ? `${shown} scored first` : undefined}>
+          {shown}
+        </span>
         <CircleX role="img" aria-label="Missed" className="size-4" />
       </span>
     );
   return (
     <span className={cn("flex items-center gap-1.5", p.status === "live" ? "text-primary" : "text-muted-foreground")}>
-      {p.status === "live" ? tds : "Not started"}
+      {p.status === "live" ? shown : "Not started"}
       <Circle role="img" aria-label={p.status === "live" ? "In progress" : "Pending"} className="size-4 opacity-60" />
     </span>
   );
