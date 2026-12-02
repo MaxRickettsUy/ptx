@@ -4,7 +4,6 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { PanelHeader, SectionNav } from "@/components/section-nav";
-import { SeasonStats } from "@/components/stats";
 import {
   Sidebar,
   SidebarContent,
@@ -130,8 +129,6 @@ export function Scores() {
             {shown && shown.byes.length > 0 && (
               <p className="mt-6 type-caption text-muted-foreground">On bye: {shown.byes.join(", ")}</p>
             )}
-
-            <SeasonStats />
           </div>
         </section>
       </SidebarInset>

@@ -1,6 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { PanelHeader, SectionNav } from "@/components/section-nav";
+import { Sidebar, SidebarContent, SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
+import { useStoredFlag } from "@/hooks/use-stored-flag";
 import type { GameResult, SeasonStats, TeamSeason } from "@/lib/season";
 import { cn } from "@/lib/utils";
 
@@ -64,9 +67,7 @@ function sortTeams(teams: TeamSeason[], column: Column, descending: boolean): Te
   });
 }
 
-// The season-to-date half of the Scores page: leaders and every team's totals. It fetches on its own
-// slower cycle, since totals only move when a game goes final.
-export function SeasonStats() {
+export function Stats() {
   const [data, setData] = useState<StatsData | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -94,33 +95,49 @@ export function SeasonStats() {
     };
   }, [refresh]);
 
+  // Shares the board's setting, so the panel stays open or closed when switching sections.
+  const [panelOpen, setPanelOpen] = useStoredFlag("parlay-board:side-panel-open", true);
+
   return (
-    <section aria-labelledby="season-heading" className="mt-16">
-      <h2 id="season-heading" className="font-heading type-display">
-        Season so far.
-      </h2>
+    <SidebarProvider open={panelOpen} onOpenChange={setPanelOpen}>
+      <Sidebar>
+        <PanelHeader live={false} fetchedAt={data?.fetchedAt ?? null} />
+        <SidebarContent>
+          <SectionNav />
+        </SidebarContent>
+      </Sidebar>
+      <SidebarInset>
+        <section className="flex-1 px-5 py-20 xl:pt-14">
+          <div className="mx-auto w-full max-w-[1320px]">
+            <div className="flex items-center gap-3">
+              <SidebarTrigger className="size-11 shrink-0 rounded-full bg-secondary/80 text-muted-foreground" />
+              <h1 className="min-w-0 font-heading type-display sm:type-hero">Season stats.</h1>
+            </div>
 
-      {data && (
-        <p className="mt-3 type-caption text-muted-foreground">
-          {data.games} final games through week {data.throughWeek}. Leaders are per game.
-        </p>
-      )}
+            {data && (
+              <p className="mt-3 type-caption text-muted-foreground">
+                {data.games} final games through week {data.throughWeek}. Leaders are per game.
+              </p>
+            )}
 
-      {error && (
-        <p className="mt-8 max-w-xl rounded-xl border border-destructive/30 bg-card px-6 py-4 type-caption text-destructive">
-          {data ? error : `Couldn't load season stats: ${error}`}
-        </p>
-      )}
+            {error && (
+              <p className="mt-8 max-w-xl rounded-xl border border-destructive/30 bg-card px-6 py-4 type-caption text-destructive">
+                {data ? error : `Couldn't load stats: ${error}`}
+              </p>
+            )}
 
-      {!data && !error && <p className="py-16 text-center type-caption text-muted-foreground">Loading season stats…</p>}
+            {!data && !error && <p className="py-32 text-center type-caption text-muted-foreground">Loading stats…</p>}
 
-      {data && data.teams.length > 0 && (
-        <>
-          <Leaders data={data} />
-          <TeamTable teams={data.teams} />
-        </>
-      )}
-    </section>
+            {data && data.teams.length > 0 && (
+              <>
+                <Leaders data={data} />
+                <TeamTable teams={data.teams} />
+              </>
+            )}
+          </div>
+        </section>
+      </SidebarInset>
+    </SidebarProvider>
   );
 }
 
@@ -135,7 +152,7 @@ function Leaders({ data }: { data: StatsData }) {
         const top = sortTeams(data.teams, column, leader.most).slice(0, 3);
         return (
           <section key={leader.label} className={box} aria-label={leader.label}>
-            <h3 className={heading}>{leader.label}</h3>
+            <h2 className={heading}>{leader.label}</h2>
             <ol className="grid gap-0.5 type-caption tabular-nums">
               {top.map((team, i) => (
                 <li key={team.abbr} className={cn("flex justify-between gap-3", i > 0 && "text-muted-foreground")}>
@@ -150,7 +167,7 @@ function Leaders({ data }: { data: StatsData }) {
       <GameBox label="Highest-scoring game" game={data.highest} className={box} heading={heading} />
       <GameBox label="Lowest-scoring game" game={data.lowest} className={box} heading={heading} />
       <section className={box} aria-label="Average game total">
-        <h3 className={heading}>Average game total</h3>
+        <h2 className={heading}>Average game total</h2>
         <p className="type-caption tabular-nums">
           <span className="font-semibold">
             {oneDecimal(data.teams.reduce((sum, t) => sum + t.pointsFor, 0) / Math.max(1, data.games))}
@@ -165,7 +182,7 @@ function Leaders({ data }: { data: StatsData }) {
 function GameBox({ label, game, className, heading }: { label: string; game: GameResult | null; className: string; heading: string }) {
   return (
     <section className={className} aria-label={label}>
-      <h3 className={heading}>{label}</h3>
+      <h2 className={heading}>{label}</h2>
       {game ? (
         <p className="grid gap-0.5 type-caption tabular-nums">
           <span className="flex justify-between gap-3 font-semibold">
