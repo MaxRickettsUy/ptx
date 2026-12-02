@@ -5,7 +5,7 @@ import Link from "next/link";
 import { SiClaude } from "react-icons/si";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import { PanelHeader, SectionNav } from "@/components/section-nav";
+import { PageHeader, PanelHeader, SectionNav } from "@/components/section-nav";
 import { Badge } from "@/components/ui/badge";
 import {
   Sidebar,
@@ -110,17 +110,22 @@ export function Scores() {
     <SidebarProvider open={panelOpen} onOpenChange={setPanelOpen}>
       <WeekPanel data={data} activeWeek={data?.week ?? null} anyLive={anyLive} linkTo={(week) => href(week, sort)} />
       <SidebarInset>
-        <section className="flex-1 px-5 py-20 xl:pt-14">
+        <section className="flex-1 px-5 pt-16 pb-20 md:pt-8 xl:pt-2">
           <div className="mx-auto w-full max-w-[1320px]">
-            <div className="flex items-center gap-3">
-              <SidebarTrigger className="size-11 shrink-0 rounded-full bg-secondary/80 text-muted-foreground" />
-              <h1 className="min-w-0 font-heading type-display sm:type-hero">
-                {data ? `Week ${data.week}.` : "Scores."}
-              </h1>
-              {data && (
-                <WeekSteps week={data.week} weeks={data.weeks} linkTo={(week) => href(week, sort)} className="ml-auto" />
+            <PageHeader>
+              <div className="flex items-center gap-3">
+                <SidebarTrigger className="size-11 shrink-0 rounded-full bg-secondary/80 text-muted-foreground" />
+                <h1 className="min-w-0 font-heading type-display sm:type-hero">
+                  {data ? `Week ${data.week}.` : "Scores."}
+                </h1>
+                {data && (
+                  <WeekSteps week={data.week} weeks={data.weeks} linkTo={(week) => href(week, sort)} className="ml-auto" />
+                )}
+              </div>
+              {shown && shown.games.length > 0 && (
+                <SortBar sort={sort} sortHref={(next) => href(requestedWeek ? Number(requestedWeek) : null, next)} />
               )}
-            </div>
+            </PageHeader>
 
             {error && (
               <p className="mt-8 max-w-xl rounded-xl border border-destructive/30 bg-card px-6 py-4 type-caption text-destructive">
@@ -136,7 +141,6 @@ export function Scores() {
 
             {shown && shown.games.length > 0 && (
               <>
-                <SortBar sort={sort} sortHref={(next) => href(requestedWeek ? Number(requestedWeek) : null, next)} />
                 <GameGrid games={sortGames(shown.games, sort)} firstTd={shown.firstTd ?? {}} />
               </>
             )}
@@ -257,7 +261,7 @@ const SORT_LABELS: Record<Sort, string> = { kickoff: "Kickoff", most: "Most poin
 
 function SortBar({ sort, sortHref }: { sort: Sort; sortHref: (sort: Sort) => string }) {
   return (
-    <div role="group" aria-label="Sort games" className="mt-8 flex flex-wrap items-center gap-1 type-caption">
+    <div role="group" aria-label="Sort games" className="mt-6 flex flex-wrap items-center gap-1 type-caption">
       <span className="mr-1 rounded-full bg-black/30 px-3 py-1 text-muted-foreground">Sort by</span>
       {SORTS.map((key) => (
         <Link

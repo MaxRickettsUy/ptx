@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { PanelHeader, SectionNav } from "@/components/section-nav";
+import { PageHeader, PanelHeader, SectionNav } from "@/components/section-nav";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Sidebar, SidebarContent, SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
@@ -67,22 +67,24 @@ export function Watchlist() {
         </SidebarContent>
       </Sidebar>
       <SidebarInset>
-        <section className="px-5 py-20 xl:pt-14">
+        <section className="px-5 pt-16 pb-20 md:pt-8 xl:pt-2">
           <div className="mx-auto w-full max-w-[1100px]">
-            <div className="flex items-center gap-3">
-              <SidebarTrigger className="size-11 shrink-0 rounded-full bg-secondary/80 text-muted-foreground" />
-              <h1 className="min-w-0 font-heading type-display sm:type-hero">Watchlist.</h1>
-            </div>
+            <PageHeader>
+              <div className="flex items-center gap-3">
+                <SidebarTrigger className="size-11 shrink-0 rounded-full bg-secondary/80 text-muted-foreground" />
+                <h1 className="min-w-0 font-heading type-display sm:type-hero">Watchlist.</h1>
+              </div>
 
-            {data && data.players.length > 0 && (
-              <p className="mt-3 type-caption text-muted-foreground">
-                NBA · {data.date ? new Date(`${data.date}T12:00:00`).toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" }) : "Today"} ·{" "}
-                <span className="tabular-nums">
-                  {playing} of {data.players.length}
-                </span>{" "}
-                playing today
-              </p>
-            )}
+              {data && data.players.length > 0 && (
+                <p className="mt-3 type-caption text-muted-foreground">
+                  NBA · {data.date ? new Date(`${data.date}T12:00:00`).toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" }) : "Today"} ·{" "}
+                  <span className="tabular-nums">
+                    {playing} of {data.players.length}
+                  </span>{" "}
+                  playing today
+                </p>
+              )}
+            </PageHeader>
 
             {error && (
               <p className="mt-8 max-w-xl rounded-xl border border-destructive/30 bg-card px-6 py-4 type-caption text-destructive">

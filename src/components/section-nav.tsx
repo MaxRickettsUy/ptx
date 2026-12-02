@@ -3,6 +3,7 @@
 import { ChartColumn, Eye, LayoutList, Trophy, UsersRound } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import type { ReactNode } from "react";
 import {
   SidebarGroup,
   SidebarGroupContent,
@@ -12,6 +13,7 @@ import {
   SidebarMenuItem,
   useSidebar,
 } from "@/components/ui/sidebar";
+import { cn } from "@/lib/utils";
 
 const SECTIONS = [
   { href: "/", label: "Parlays", icon: LayoutList },
@@ -64,4 +66,13 @@ export function SectionNav() {
       </SidebarGroupContent>
     </SidebarGroup>
   );
+}
+
+/**
+ * A page's title row and the controls under it, pinned to the top while the page scrolls. It owns
+ * the page's top padding (the section keeps the rest), so it sits where the title always did until
+ * it sticks; once stuck it keeps ~48px of room on desktop for Safari's translucent toolbar.
+ */
+export function PageHeader({ children, className }: { children: ReactNode; className?: string }) {
+  return <div className={cn("sticky top-0 z-20 -mx-5 bg-background px-5 pt-4 pb-4 md:pt-12", className)}>{children}</div>;
 }

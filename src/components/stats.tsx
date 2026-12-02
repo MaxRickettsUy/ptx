@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { PanelHeader, SectionNav } from "@/components/section-nav";
+import { PageHeader, PanelHeader, SectionNav } from "@/components/section-nav";
 import { Sidebar, SidebarContent, SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { useStoredFlag } from "@/hooks/use-stored-flag";
 import type { GameResult, SeasonStats, TeamSeason } from "@/lib/season";
@@ -107,18 +107,20 @@ export function Stats() {
         </SidebarContent>
       </Sidebar>
       <SidebarInset>
-        <section className="flex-1 px-5 py-20 xl:pt-14">
+        <section className="flex-1 px-5 pt-16 pb-20 md:pt-8 xl:pt-2">
           <div className="mx-auto w-full max-w-[1320px]">
-            <div className="flex items-center gap-3">
-              <SidebarTrigger className="size-11 shrink-0 rounded-full bg-secondary/80 text-muted-foreground" />
-              <h1 className="min-w-0 font-heading type-display sm:type-hero">Season stats.</h1>
-            </div>
+            <PageHeader>
+              <div className="flex items-center gap-3">
+                <SidebarTrigger className="size-11 shrink-0 rounded-full bg-secondary/80 text-muted-foreground" />
+                <h1 className="min-w-0 font-heading type-display sm:type-hero">Season stats.</h1>
+              </div>
 
-            {data && (
-              <p className="mt-3 type-caption text-muted-foreground">
-                {data.games} final games through week {data.throughWeek}. Leaders are per game.
-              </p>
-            )}
+              {data && (
+                <p className="mt-3 type-caption text-muted-foreground">
+                  {data.games} final games through week {data.throughWeek}. Leaders are per game.
+                </p>
+              )}
+            </PageHeader>
 
             {error && (
               <p className="mt-8 max-w-xl rounded-xl border border-destructive/30 bg-card px-6 py-4 type-caption text-destructive">
