@@ -119,9 +119,12 @@ export function Scores() {
             {data && data.weeks.length > 0 && (
               <>
                 <SortBar sort={sort} sortHref={sortHref} />
-                {data.weeks.map((week, i) => (
-                  <WeekSection key={week.week} week={week} sort={sort} current={i === 0 && week.currentWeek === week.week} />
-                ))}
+                {/* Four weeks across on a wide screen, newest first, each cell one week's games. */}
+                <div className="mt-6 grid items-start gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                  {data.weeks.map((week, i) => (
+                    <WeekCell key={week.week} week={week} sort={sort} current={i === 0 && week.currentWeek === week.week} />
+                  ))}
+                </div>
               </>
             )}
 
@@ -133,20 +136,25 @@ export function Scores() {
   );
 }
 
-function WeekSection({ week, sort, current }: { week: WeekScores; sort: Sort; current: boolean }) {
+function WeekCell({ week, sort, current }: { week: WeekScores; sort: Sort; current: boolean }) {
+  const id = weekAnchor(week.week);
   return (
     // scroll-mt keeps the heading clear of Safari's translucent toolbar when jumped to.
-    <section id={weekAnchor(week.week)} aria-labelledby={`${weekAnchor(week.week)}-heading`} className="mt-10 scroll-mt-14">
-      <h2 id={`${weekAnchor(week.week)}-heading`} className="flex items-baseline gap-3 font-heading type-tagline font-semibold">
+    <section id={id} aria-labelledby={`${id}-heading`} className="scroll-mt-14 rounded-xl border bg-card py-3">
+      <h2 id={`${id}-heading`} className="flex items-baseline justify-between gap-3 px-4 pb-2 font-heading type-tagline font-semibold">
         Week {week.week}
-        {current && <span className="type-caption font-normal text-muted-foreground">This week</span>}
+        {current && <span className="type-fine font-normal text-primary">This week</span>}
       </h2>
       {week.games.length === 0 ? (
-        <p className="mt-3 type-caption text-muted-foreground">No games scheduled.</p>
+        <p className="px-4 type-caption text-muted-foreground">No games scheduled.</p>
       ) : (
-        <GameGrid games={sortGames(week.games, sort)} />
+        <ul className="type-caption tabular-nums">
+          {sortGames(week.games, sort).map((game) => (
+            <GameRow key={game.id} game={game} />
+          ))}
+        </ul>
       )}
-      {week.byes.length > 0 && <p className="mt-3 type-caption text-muted-foreground">On bye: {week.byes.join(", ")}</p>}
+      {week.byes.length > 0 && <p className="mt-2 px-4 type-fine text-muted-foreground">Bye: {week.byes.join(", ")}</p>}
     </section>
   );
 }
@@ -218,60 +226,48 @@ function SortBar({ sort, sortHref }: { sort: Sort; sortHref: (sort: Sort) => str
   );
 }
 
-// A full week is sixteen games, so four across makes a 4×4 grid; byes leave the last row short.
-function GameGrid({ games }: { games: ScoreGame[] }) {
-  return (
-    <ul className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-      {games.map((game) => (
-        <li key={game.id}>
-          <GameCard game={game} />
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-function GameCard({ game }: { game: ScoreGame }) {
+// One game in a week's cell: away and home with their scores (the winner in green), then the
+// combined total, or the kickoff time or live clock when there's no final yet.
+function GameRow({ game }: { game: ScoreGame }) {
   const started = game.state !== "pre";
   const final = game.state === "post";
-  const kickoff = new Date(game.date).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" });
-  const row = (team: ScoreGame["home"], other: ScoreGame["home"]) => {
+  const side = (team: ScoreGame["home"], other: ScoreGame["home"]) => {
     const won = final && team.score > other.score;
     return (
-      <div className={cn("flex items-center gap-2.5", won ? "font-semibold text-hit" : final && "text-muted-foreground")}>
+      <span className={cn("flex items-center gap-1.5", won ? "font-semibold text-hit" : final && "text-muted-foreground")}>
         {/* Small local files, so next/image would add nothing; a missing logo hides itself. */}
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src={`/team-logos/nfl/${team.abbr.toLowerCase()}.png`}
           alt=""
-          width={24}
-          height={24}
+          width={16}
+          height={16}
           onError={(e) => (e.currentTarget.hidden = true)}
-          className="size-6 object-contain"
+          className="size-4 object-contain"
         />
-        <span className="flex-1">{team.abbr}</span>
-        <span className="type-tagline tabular-nums">{started ? team.score : ""}</span>
-      </div>
+        <span className="w-9">{team.abbr}</span>
+        <span className="w-5 text-right">{started ? team.score : ""}</span>
+      </span>
     );
   };
+  const kickoff = new Date(game.date).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" });
 
   return (
-    <article
+    <li
       aria-label={`${game.away.abbr} at ${game.home.abbr}`}
-      className="grid gap-2 rounded-xl border bg-card px-4 py-3 type-caption"
+      className="flex items-center justify-between gap-2 px-4 py-1 even:bg-black/20"
     >
-      {row(game.away, game.home)}
-      {row(game.home, game.away)}
-      <div className="flex items-center justify-between gap-3 border-t pt-2 type-fine tabular-nums">
-        <span className={cn(game.state === "in" ? "text-primary" : "text-muted-foreground")}>
+      <span className="flex items-center gap-3">
+        {side(game.away, game.home)}
+        {side(game.home, game.away)}
+      </span>
+      {final ? (
+        <span className="font-semibold">{game.total}</span>
+      ) : (
+        <span className={cn("type-fine whitespace-nowrap", game.state === "in" ? "text-primary" : "text-muted-foreground")}>
           {started ? game.detail : kickoff}
         </span>
-        {started && (
-          <span className="text-muted-foreground">
-            Total <span className="font-semibold text-foreground">{game.total}</span>
-          </span>
-        )}
-      </div>
-    </article>
+      )}
+    </li>
   );
 }
