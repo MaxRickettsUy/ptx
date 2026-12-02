@@ -21,6 +21,7 @@ import {
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Drawer, DrawerContent, DrawerDescription, DrawerTitle } from "@/components/ui/drawer";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
@@ -57,6 +58,8 @@ const IDLE_POLL_MS = 60_000;
 
 // From this width the full slip gets its own column beside the lanes; below it, it slides in over them.
 const DETAIL_COLUMN_QUERY = "(min-width: 1400px)";
+// On a phone it's a bottom sheet you can drag down to close instead.
+const PHONE_QUERY = "(max-width: 767px)";
 
 export function Board() {
   const [board, setBoard] = useState<BoardData | null>(null);
@@ -147,6 +150,7 @@ export function Board() {
   // there is always something in it (a live slip if there is one); in the slide-over, only what
   // was tapped.
   const hasDetailColumn = useMediaQuery(DETAIL_COLUMN_QUERY);
+  const isPhone = useMediaQuery(PHONE_QUERY);
   // Whether the left panel is showing on desktop; remembered across reloads.
   const [panelOpen, setPanelOpen] = useStoredFlag("parlay-board:side-panel-open", true);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -222,7 +226,17 @@ export function Board() {
         )}
       </SidebarInset>
 
-      {!hasDetailColumn && (
+      {isPhone && (
+        <Drawer open={selected !== null} onOpenChange={(open) => !open && setSelectedId(null)}>
+          <DrawerContent className="h-[90dvh]">
+            <DrawerTitle className="sr-only">{selected?.name ?? "Slip"}</DrawerTitle>
+            <DrawerDescription className="sr-only">The slip&apos;s legs, wager and actions. Drag down to close.</DrawerDescription>
+            {selected && <SlipDetail key={selected.id} parlay={selected} {...actions} />}
+          </DrawerContent>
+        </Drawer>
+      )}
+
+      {!hasDetailColumn && !isPhone && (
         <Sheet open={selected !== null} onOpenChange={(open) => !open && setSelectedId(null)}>
           <SheetContent side="right" className="gap-0 p-0 data-[side=right]:w-full data-[side=right]:sm:max-w-md">
             <SheetHeader className="sr-only">
