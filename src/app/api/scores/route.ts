@@ -1,4 +1,5 @@
 import { forgetScoreboards, getWeekScores } from "@/lib/espn";
+import { getMultiTdScorers } from "@/lib/scorers";
 import { withTotals } from "@/lib/totals";
 
 function parseWeek(request: Request): { week?: number; error?: Response } {
@@ -13,7 +14,9 @@ function parseWeek(request: Request): { week?: number; error?: Response } {
 
 async function scores(week?: number) {
   try {
-    return Response.json({ ...(await withTotals(await getWeekScores(week))), fetchedAt: new Date().toISOString() });
+    const scores = await getWeekScores(week);
+    const [withLines, multiTd] = await Promise.all([withTotals(scores), getMultiTdScorers(scores.games)]);
+    return Response.json({ ...withLines, multiTd, fetchedAt: new Date().toISOString() });
   } catch (error) {
     return Response.json({ error: (error as Error).message }, { status: 500 });
   }

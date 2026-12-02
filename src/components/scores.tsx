@@ -22,13 +22,18 @@ import {
 } from "@/components/ui/sidebar";
 import { useStoredFlag } from "@/hooks/use-stored-flag";
 import type { ScoreGame, WeekScores } from "@/lib/espn";
+import type { MultiTdScorer } from "@/lib/scorers";
 import { cn } from "@/lib/utils";
 
 const LIVE_POLL_MS = 15_000;
 const IDLE_POLL_MS = 60_000;
 
 // totalsProblem says why over/unders are missing, when they are.
-type ScoresData = WeekScores & { fetchedAt: string; totalsProblem?: string | null };
+type ScoresData = WeekScores & {
+  fetchedAt: string;
+  totalsProblem?: string | null;
+  multiTd?: { scorers: MultiTdScorer[]; problem: string | null };
+};
 
 type Sort = "kickoff" | "most" | "fewest";
 
@@ -133,6 +138,8 @@ export function Scores() {
             )}
 
             {shown?.totalsProblem && <p className="mt-2 type-fine text-muted-foreground">{shown.totalsProblem}</p>}
+
+            {shown?.multiTd && shown.games.some((g) => g.state !== "pre") && <MultiTdScorers {...shown.multiTd} />}
           </div>
         </section>
       </SidebarInset>
@@ -222,6 +229,60 @@ function GameGrid({ games }: { games: ScoreGame[] }) {
         </li>
       ))}
     </ul>
+  );
+}
+
+// Everyone who found the end zone twice or more this week (rushing plus receiving), most first.
+function MultiTdScorers({ scorers, problem }: { scorers: MultiTdScorer[]; problem: string | null }) {
+  return (
+    <section aria-labelledby="multi-td-heading" className="mt-12">
+      <h2 id="multi-td-heading" className="font-heading type-tagline font-semibold">
+        2+ touchdowns
+      </h2>
+      {scorers.length === 0 ? (
+        <p className="mt-3 type-caption text-muted-foreground">Nobody has scored twice yet this week.</p>
+      ) : (
+        <ul className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {scorers.map((p) => (
+            <li key={p.athleteId} className="flex items-center gap-3 rounded-xl border bg-card px-4 py-3">
+              {/* ESPN's CDN headshot; a missing one hides itself. */}
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={p.headshot ?? ""}
+                alt=""
+                width={40}
+                height={40}
+                onError={(e) => (e.currentTarget.style.visibility = "hidden")}
+                className="size-10 shrink-0 rounded-full bg-secondary object-cover"
+              />
+              <span className="grid min-w-0 flex-1 gap-0.5">
+                <span className="truncate type-caption font-semibold">{p.name}</span>
+                <span className="flex items-center gap-1.5 type-fine text-muted-foreground">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={`/team-logos/nfl/${p.team.toLowerCase()}.png`}
+                    alt=""
+                    width={14}
+                    height={14}
+                    onError={(e) => (e.currentTarget.hidden = true)}
+                    className="size-3.5 object-contain"
+                  />
+                  <span className="truncate">
+                    {p.game} · {[p.rushTd && `${p.rushTd} rush`, p.recTd && `${p.recTd} rec`].filter(Boolean).join(", ")}
+                  </span>
+                  {p.live && <span className="size-1.5 shrink-0 animate-pulse-soft rounded-full bg-primary" aria-label="Live" />}
+                </span>
+              </span>
+              <span className="shrink-0 text-right leading-none">
+                <span className="font-heading type-tagline font-semibold tabular-nums">{p.touchdowns}</span>
+                <span className="ml-1 type-fine text-muted-foreground">TD</span>
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {problem && <p className="mt-2 type-fine text-muted-foreground">{problem}</p>}
+    </section>
   );
 }
 

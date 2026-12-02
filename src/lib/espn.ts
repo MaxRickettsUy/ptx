@@ -270,13 +270,14 @@ const NBA_BOX_FIELDS: BoxFields = {
 const boxFields = (sport: Sport, category: string | null): BoxFields | undefined =>
   sport === "nba" ? NBA_BOX_FIELDS : NFL_BOX_FIELDS[category ?? ""];
 
-function summaryData(eventId: string, sport: Sport): Promise<any> {
-  return cached(`summary:${sport}:${eventId}`, 15 * SECOND, () => getJson(`${site(sport)}/summary?event=${encodeURIComponent(eventId)}`));
+function summaryData(eventId: string, sport: Sport, ttl = 15 * SECOND): Promise<any> {
+  return cached(`summary:${sport}:${eventId}`, ttl, () => getJson(`${site(sport)}/summary?event=${encodeURIComponent(eventId)}`));
 }
 
-export async function getGameStats(eventId: string, sport: Sport): Promise<GameStats> {
-  return cached(`stats:${sport}:${eventId}`, 15 * SECOND, async () => {
-    const data = await summaryData(eventId, sport);
+/** A game's box score. A finished game can pass a longer `ttl`, since its stats won't change. */
+export async function getGameStats(eventId: string, sport: Sport, ttl = 15 * SECOND): Promise<GameStats> {
+  return cached(`stats:${sport}:${eventId}`, ttl, async () => {
+    const data = await summaryData(eventId, sport, ttl);
     const game = toGame(data.header.competitions[0], data.header.week ?? null);
     const players: GameStats["players"] = {};
 
