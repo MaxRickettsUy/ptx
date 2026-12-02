@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { PanelHeader, SectionNav } from "@/components/section-nav";
 import { SeasonStats } from "@/components/stats";
 import {
@@ -22,11 +22,12 @@ import {
 } from "@/components/ui/sidebar";
 import { useStoredFlag } from "@/hooks/use-stored-flag";
 import type { ScoreGame, WeekScores } from "@/lib/espn";
-import type { SeasonScores } from "@/lib/season";
 import { cn } from "@/lib/utils";
 
 const LIVE_POLL_MS = 15_000;
 const IDLE_POLL_MS = 60_000;
+
+type ScoresData = WeekScores & { fetchedAt: string };
 
 type Sort = "kickoff" | "most" | "fewest";
 
@@ -47,21 +48,18 @@ function sortGames(games: ScoreGame[], sort: Sort): ScoreGame[] {
   });
 }
 
-const weekAnchor = (week: number) => `week-${week}`;
-
-// Every week played so far on one page, newest first, then the season's totals. The sidebar's
-// week list jumps down the page; /scores?week=N (the old per-week link) lands on that week.
 export function Scores() {
   const params = useSearchParams();
   const requestedWeek = params.get("week");
   const sort: Sort = SORTS.find((s) => s === params.get("sort")) ?? "most";
 
-  const [data, setData] = useState<SeasonScores | null>(null);
+  const [data, setData] = useState<ScoresData | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
     try {
-      const res = await fetch("/api/scores", { cache: "no-store" });
+      const query = requestedWeek ? `?week=${encodeURIComponent(requestedWeek)}` : "";
+      const res = await fetch(`/api/scores${query}`, { cache: "no-store" });
       const body = await res.json();
       if (!res.ok) throw new Error(body.error ?? `Request failed (${res.status})`);
       setData(body);
@@ -69,9 +67,9 @@ export function Scores() {
     } catch (e) {
       setError((e as Error).message);
     }
-  }, []);
+  }, [requestedWeek]);
 
-  const anyLive = data?.weeks.some((w) => w.games.some((g) => g.state === "in")) ?? false;
+  const anyLive = data?.games.some((g) => g.state === "in") ?? false;
   useEffect(() => {
     const first = setTimeout(refresh, 0);
     const timer = setInterval(refresh, anyLive ? LIVE_POLL_MS : IDLE_POLL_MS);
@@ -84,28 +82,30 @@ export function Scores() {
     };
   }, [refresh, anyLive]);
 
-  // An old per-week link scrolls to its week once, when the weeks first arrive.
-  const scrolled = useRef(false);
-  useEffect(() => {
-    if (!data || !requestedWeek || scrolled.current) return;
-    scrolled.current = true;
-    document.getElementById(weekAnchor(Number(requestedWeek)))?.scrollIntoView();
-  }, [data, requestedWeek]);
-
   // Shares the board's setting, so the panel stays open or closed when switching sections.
   const [panelOpen, setPanelOpen] = useStoredFlag("parlay-board:side-panel-open", true);
 
-  const sortHref = (next: Sort) => (next === "most" ? "/scores" : `/scores?sort=${next}`);
+  // A week's data stays on screen until the next one arrives, so only trust it once it matches the URL.
+  const shown = data && (!requestedWeek || String(data.week) === requestedWeek) ? data : null;
+  const href = (week: number | null, nextSort: Sort) => {
+    const query = new URLSearchParams();
+    if (week !== null) query.set("week", String(week));
+    if (nextSort !== "most") query.set("sort", nextSort);
+    const text = query.toString();
+    return text ? `/scores?${text}` : "/scores";
+  };
 
   return (
     <SidebarProvider open={panelOpen} onOpenChange={setPanelOpen}>
-      <WeekPanel weeks={data?.weeks ?? []} fetchedAt={data?.fetchedAt ?? null} anyLive={anyLive} />
+      <WeekPanel data={data} activeWeek={data?.week ?? null} anyLive={anyLive} linkTo={(week) => href(week, sort)} />
       <SidebarInset>
         <section className="flex-1 px-5 py-20 xl:pt-14">
           <div className="mx-auto w-full max-w-[1320px]">
             <div className="flex items-center gap-3">
               <SidebarTrigger className="size-11 shrink-0 rounded-full bg-secondary/80 text-muted-foreground" />
-              <h1 className="min-w-0 font-heading type-display sm:type-hero">Scores.</h1>
+              <h1 className="min-w-0 font-heading type-display sm:type-hero">
+                {data ? `Week ${data.week}.` : "Scores."}
+              </h1>
             </div>
 
             {error && (
@@ -114,19 +114,21 @@ export function Scores() {
               </p>
             )}
 
-            {!data && !error && <p className="py-32 text-center type-caption text-muted-foreground">Loading scores…</p>}
+            {!shown && !error && <p className="py-32 text-center type-caption text-muted-foreground">Loading scores…</p>}
 
-            {data && data.weeks.length > 0 && (
+            {shown && shown.games.length === 0 && (
+              <p className="mt-10 text-muted-foreground">No games scheduled for week {shown.week}.</p>
+            )}
+
+            {shown && shown.games.length > 0 && (
               <>
-                <SortBar sort={sort} sortHref={sortHref} />
-                {/* Four weeks across on a wide screen, newest first, each cell one week's games. Every row
-                    is as tall as the longest week, so a week with byes leaves space rather than a short card. */}
-                <div className="mt-6 grid auto-rows-fr gap-4 sm:grid-cols-2 xl:grid-cols-4">
-                  {data.weeks.map((week, i) => (
-                    <WeekCell key={week.week} week={week} sort={sort} current={i === 0 && week.currentWeek === week.week} />
-                  ))}
-                </div>
+                <SortBar sort={sort} sortHref={(next) => href(requestedWeek ? Number(requestedWeek) : null, next)} />
+                <GameGrid games={sortGames(shown.games, sort)} />
               </>
+            )}
+
+            {shown && shown.byes.length > 0 && (
+              <p className="mt-6 type-caption text-muted-foreground">On bye: {shown.byes.join(", ")}</p>
             )}
 
             <SeasonStats />
@@ -137,60 +139,42 @@ export function Scores() {
   );
 }
 
-function WeekCell({ week, sort, current }: { week: WeekScores; sort: Sort; current: boolean }) {
-  const id = weekAnchor(week.week);
-  return (
-    // scroll-mt keeps the heading clear of Safari's translucent toolbar when jumped to.
-    <section id={id} aria-labelledby={`${id}-heading`} className="flex scroll-mt-14 flex-col rounded-xl border bg-card py-3">
-      <h2 id={`${id}-heading`} className="flex items-baseline justify-between gap-3 px-4 pb-2 font-heading type-tagline font-semibold">
-        Week {week.week}
-        {current && <span className="type-fine font-normal text-primary">This week</span>}
-      </h2>
-      {week.games.length === 0 ? (
-        <p className="px-4 type-caption text-muted-foreground">No games scheduled.</p>
-      ) : (
-        <ul className="type-caption tabular-nums">
-          {sortGames(week.games, sort).map((game) => (
-            <GameRow key={game.id} game={game} />
-          ))}
-        </ul>
-      )}
-      {week.byes.length > 0 && <p className="mt-auto px-4 pt-2 type-fine text-muted-foreground">Bye: {week.byes.join(", ")}</p>}
-    </section>
-  );
-}
-
-function WeekPanel({ weeks, fetchedAt, anyLive }: { weeks: WeekScores[]; fetchedAt: string | null; anyLive: boolean }) {
+function WeekPanel({
+  data,
+  activeWeek,
+  anyLive,
+  linkTo,
+}: {
+  data: ScoresData | null;
+  activeWeek: number | null;
+  anyLive: boolean;
+  linkTo: (week: number) => string;
+}) {
   const { setOpenMobile } = useSidebar();
+  const weeks = Array.from({ length: data?.weeks ?? 0 }, (_, i) => i + 1);
 
   return (
     <Sidebar>
-      <PanelHeader live={anyLive} fetchedAt={fetchedAt} />
+      <PanelHeader live={anyLive} fetchedAt={data?.fetchedAt ?? null} />
       <SidebarContent>
         <SectionNav />
         {weeks.length > 0 && (
           <SidebarGroup>
-            <SidebarGroupLabel>Jump to</SidebarGroupLabel>
+            <SidebarGroupLabel>Weeks</SidebarGroupLabel>
             <SidebarGroupContent>
               <SidebarMenu>
-                {weeks.map((week, i) => {
-                  const live = week.games.some((g) => g.state === "in");
-                  return (
-                    <SidebarMenuItem key={week.week}>
-                      <SidebarMenuButton render={<a href={`#${weekAnchor(week.week)}`} />} onClick={() => setOpenMobile(false)}>
-                        <span className={cn("size-1.5 shrink-0 rounded-full", live ? "animate-pulse-soft bg-primary" : "bg-transparent")} />
-                        <span className="truncate">Week {week.week}</span>
-                      </SidebarMenuButton>
-                      {i === 0 && week.currentWeek === week.week && <SidebarMenuBadge className="text-muted-foreground">Now</SidebarMenuBadge>}
-                    </SidebarMenuItem>
-                  );
-                })}
-                <SidebarMenuItem>
-                  <SidebarMenuButton render={<a href="#season-heading" />} onClick={() => setOpenMobile(false)}>
-                    <span className="size-1.5 shrink-0" />
-                    <span className="truncate">Season so far</span>
-                  </SidebarMenuButton>
-                </SidebarMenuItem>
+                {weeks.map((week) => (
+                  <SidebarMenuItem key={week}>
+                    <SidebarMenuButton
+                      isActive={week === activeWeek}
+                      render={<Link href={linkTo(week)} />}
+                      onClick={() => setOpenMobile(false)}
+                    >
+                      <span className="truncate">Week {week}</span>
+                    </SidebarMenuButton>
+                    {week === data?.currentWeek && <SidebarMenuBadge className="text-muted-foreground">Now</SidebarMenuBadge>}
+                  </SidebarMenuItem>
+                ))}
               </SidebarMenu>
             </SidebarGroupContent>
           </SidebarGroup>
@@ -227,48 +211,60 @@ function SortBar({ sort, sortHref }: { sort: Sort; sortHref: (sort: Sort) => str
   );
 }
 
-// One game in a week's cell: away and home with their scores (the winner in green), then the
-// combined total, or the kickoff time or live clock when there's no final yet.
-function GameRow({ game }: { game: ScoreGame }) {
+// A full week is sixteen games, so four across makes a 4×4 grid; byes leave the last row short.
+function GameGrid({ games }: { games: ScoreGame[] }) {
+  return (
+    <ul className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      {games.map((game) => (
+        <li key={game.id}>
+          <GameCard game={game} />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function GameCard({ game }: { game: ScoreGame }) {
   const started = game.state !== "pre";
   const final = game.state === "post";
-  const side = (team: ScoreGame["home"], other: ScoreGame["home"]) => {
+  const kickoff = new Date(game.date).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" });
+  const row = (team: ScoreGame["home"], other: ScoreGame["home"]) => {
     const won = final && team.score > other.score;
     return (
-      <span className={cn("flex items-center gap-1.5", won ? "font-semibold text-hit" : final && "text-muted-foreground")}>
+      <div className={cn("flex items-center gap-2.5", won ? "font-semibold text-hit" : final && "text-muted-foreground")}>
         {/* Small local files, so next/image would add nothing; a missing logo hides itself. */}
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src={`/team-logos/nfl/${team.abbr.toLowerCase()}.png`}
           alt=""
-          width={16}
-          height={16}
+          width={24}
+          height={24}
           onError={(e) => (e.currentTarget.hidden = true)}
-          className="size-4 object-contain"
+          className="size-6 object-contain"
         />
-        <span className="w-9">{team.abbr}</span>
-        <span className="w-5 text-right">{started ? team.score : ""}</span>
-      </span>
+        <span className="flex-1">{team.abbr}</span>
+        <span className="type-tagline tabular-nums">{started ? team.score : ""}</span>
+      </div>
     );
   };
-  const kickoff = new Date(game.date).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" });
 
   return (
-    <li
+    <article
       aria-label={`${game.away.abbr} at ${game.home.abbr}`}
-      className="flex items-center justify-between gap-2 px-4 py-1 even:bg-black/20"
+      className="grid gap-2 rounded-xl border bg-card px-4 py-3 type-caption"
     >
-      <span className="flex items-center gap-3">
-        {side(game.away, game.home)}
-        {side(game.home, game.away)}
-      </span>
-      {final ? (
-        <span className="font-semibold">{game.total}</span>
-      ) : (
-        <span className={cn("type-fine whitespace-nowrap", game.state === "in" ? "text-primary" : "text-muted-foreground")}>
+      {row(game.away, game.home)}
+      {row(game.home, game.away)}
+      <div className="flex items-center justify-between gap-3 border-t pt-2 type-fine tabular-nums">
+        <span className={cn(game.state === "in" ? "text-primary" : "text-muted-foreground")}>
           {started ? game.detail : kickoff}
         </span>
-      )}
-    </li>
+        {started && (
+          <span className="text-muted-foreground">
+            Total <span className="font-semibold text-foreground">{game.total}</span>
+          </span>
+        )}
+      </div>
+    </article>
   );
 }

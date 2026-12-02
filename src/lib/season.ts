@@ -1,4 +1,4 @@
-import { getWeekScores, type ScoreGame, type WeekScores } from "./espn";
+import { getWeekScores, type ScoreGame } from "./espn";
 
 const HOUR = 60 * 60 * 1000;
 
@@ -36,27 +36,15 @@ function result(game: ScoreGame): GameResult {
   };
 }
 
-/** What GET /api/scores returns: every week played so far, newest first. */
-export type SeasonScores = { weeks: WeekScores[]; fetchedAt: string };
-
-/**
- * Every regular-season week played so far, week 1 first, through the current week (or the last
- * one once the regular season is over).
- */
-export async function getSeasonWeeks(): Promise<WeekScores[]> {
+/** Season-to-date totals for every team, from each regular-season week's final scores. */
+export async function getSeasonStats(): Promise<SeasonStats> {
   const current = await getWeekScores();
   const through = current.currentWeek ?? current.weeks;
   // Finished weeks won't change, so they're only refetched hourly; the current one is live.
   const earlier = await Promise.all(
     Array.from({ length: Math.max(0, through - 1) }, (_, i) => getWeekScores(i + 1, HOUR)),
   );
-  return current.currentWeek === null ? [...earlier, await getWeekScores(through, HOUR)] : [...earlier, current];
-}
-
-/** Season-to-date totals for every team, from each regular-season week's final scores. */
-export async function getSeasonStats(): Promise<SeasonStats> {
-  const weeks = await getSeasonWeeks();
-  const through = weeks.at(-1)?.week ?? 0;
+  const weeks = current.currentWeek === null ? [...earlier, await getWeekScores(through, HOUR)] : [...earlier, current];
 
   const teams = new Map<string, TeamSeason>();
   const finals = weeks.flatMap((w) => w.games).filter((g) => g.state === "post");

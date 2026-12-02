@@ -1,22 +1,32 @@
-import { forgetScoreboards } from "@/lib/espn";
-import { getSeasonWeeks, type SeasonScores } from "@/lib/season";
+import { forgetScoreboards, getWeekScores } from "@/lib/espn";
 
-async function scores() {
+function parseWeek(request: Request): { week?: number; error?: Response } {
+  const raw = new URL(request.url).searchParams.get("week");
+  if (raw === null) return {};
+  const week = Number(raw);
+  if (!(Number.isInteger(week) && week >= 1 && week <= 25)) {
+    return { error: Response.json({ error: `"${raw}" isn't a week number.` }, { status: 400 }) };
+  }
+  return { week };
+}
+
+async function scores(week?: number) {
   try {
-    const weeks = (await getSeasonWeeks()).reverse();
-    return Response.json({ weeks, fetchedAt: new Date().toISOString() } satisfies SeasonScores);
+    return Response.json({ ...(await getWeekScores(week)), fetchedAt: new Date().toISOString() });
   } catch (error) {
     return Response.json({ error: (error as Error).message }, { status: 500 });
   }
 }
 
-/** Every regular-season week played so far, newest first. Finished weeks are cached for an hour. */
-export async function GET() {
-  return scores();
+export async function GET(request: Request) {
+  const { week, error } = parseWeek(request);
+  return error ?? scores(week);
 }
 
-/** Refetches every week from ESPN instead of serving the cached copies. */
-export async function POST() {
-  forgetScoreboards();
-  return scores();
+/** Refetches the week from ESPN instead of serving the cached copy. */
+export async function POST(request: Request) {
+  const { week, error } = parseWeek(request);
+  if (error) return error;
+  forgetScoreboards(week);
+  return scores(week);
 }
