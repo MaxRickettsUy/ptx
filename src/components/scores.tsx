@@ -24,7 +24,7 @@ import {
 } from "@/components/ui/sidebar";
 import { useStoredFlag } from "@/hooks/use-stored-flag";
 import type { ScoreGame, WeekScores } from "@/lib/espn";
-import type { MultiTdScorer, Prediction } from "@/lib/scorers";
+import type { FirstTdScorer, MultiTdScorer, Prediction } from "@/lib/scorers";
 import { cn } from "@/lib/utils";
 
 const LIVE_POLL_MS = 15_000;
@@ -36,6 +36,8 @@ type ScoresData = WeekScores & {
   totalsProblem?: string | null;
   multiTd?: { scorers: MultiTdScorer[]; problem: string | null };
   predictions?: Prediction[];
+  /** Each started game's first touchdown by event id; null when there hasn't been one. */
+  firstTd?: Record<string, FirstTdScorer | null>;
 };
 
 type Sort = "kickoff" | "most" | "fewest";
@@ -132,7 +134,7 @@ export function Scores() {
             {shown && shown.games.length > 0 && (
               <>
                 <SortBar sort={sort} sortHref={(next) => href(requestedWeek ? Number(requestedWeek) : null, next)} />
-                <GameGrid games={sortGames(shown.games, sort)} />
+                <GameGrid games={sortGames(shown.games, sort)} firstTd={shown.firstTd ?? {}} />
               </>
             )}
 
@@ -225,12 +227,13 @@ function SortBar({ sort, sortHref }: { sort: Sort; sortHref: (sort: Sort) => str
 }
 
 // A full week is sixteen games, so four across makes a 4×4 grid; byes leave the last row short.
-function GameGrid({ games }: { games: ScoreGame[] }) {
+function GameGrid({ games, firstTd }: { games: ScoreGame[]; firstTd: Record<string, FirstTdScorer | null> }) {
   return (
     <ul className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
       {games.map((game) => (
-        <li key={game.id}>
-          <GameCard game={game} />
+        // min-w-0 lets long first-TD text truncate instead of widening the column.
+        <li key={game.id} className="min-w-0">
+          <GameCard game={game} firstTd={firstTd[game.id]} />
         </li>
       ))}
     </ul>
@@ -390,7 +393,46 @@ function OverUnderBadge({ total, line }: { total: number; line: number }) {
   return <Badge className={cn("h-5 px-2", result.className)}>{result.label}</Badge>;
 }
 
-function GameCard({ game }: { game: ScoreGame }) {
+// The game's first touchdown, between the scores and the footer: who, how and when. Shown once the
+// game starts; "No TD yet" until someone scores, or "No touchdowns" in a final without one. A game
+// whose plays couldn't be read (undefined) shows nothing.
+function FirstTdLine({ game, scorer }: { game: ScoreGame; scorer: FirstTdScorer | null | undefined }) {
+  if (game.state === "pre" || scorer === undefined) return null;
+  return (
+    <div className="flex items-center gap-1.5 border-t pt-2 type-fine">
+      <span className="shrink-0 text-muted-foreground">1st TD</span>
+      {scorer ? (
+        <>
+          {scorer.team && (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={`/team-logos/nfl/${scorer.team.toLowerCase()}.png`}
+              alt=""
+              width={14}
+              height={14}
+              onError={(e) => (e.currentTarget.hidden = true)}
+              className="size-3.5 shrink-0 object-contain"
+            />
+          )}
+          <span className="min-w-0 truncate" title={[scorer.name, scorer.how].filter(Boolean).join(" ")}>
+            <span className="font-semibold">{scorer.name}</span>
+            {scorer.how && <span className="text-muted-foreground"> · {scorer.how}</span>}
+          </span>
+          {scorer.quarter !== null && (
+            <span className="ml-auto shrink-0 text-muted-foreground tabular-nums">
+              {scorer.quarter > 4 ? "OT" : `Q${scorer.quarter}`}
+              {scorer.clock && ` ${scorer.clock}`}
+            </span>
+          )}
+        </>
+      ) : (
+        <span className="text-muted-foreground">{game.state === "post" ? "No touchdowns" : "No TD yet"}</span>
+      )}
+    </div>
+  );
+}
+
+function GameCard({ game, firstTd }: { game: ScoreGame; firstTd?: FirstTdScorer | null }) {
   const started = game.state !== "pre";
   const final = game.state === "post";
   const kickoff = new Date(game.date).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" });
@@ -417,10 +459,11 @@ function GameCard({ game }: { game: ScoreGame }) {
   return (
     <article
       aria-label={`${game.away.abbr} at ${game.home.abbr}`}
-      className="grid gap-2 rounded-xl border bg-card px-4 py-3 type-caption"
+      className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2 rounded-xl border bg-card px-4 py-3 type-caption"
     >
       {row(game.away, game.home)}
       {row(game.home, game.away)}
+      <FirstTdLine game={game} scorer={firstTd} />
       <div className="flex items-center justify-between gap-3 border-t pt-2 type-fine tabular-nums">
         <span className={cn("leading-none", game.state === "in" ? "text-primary" : "text-muted-foreground")}>
           {started ? game.detail : kickoff}

@@ -443,6 +443,11 @@ export type FirstTouchdown = {
   /** Null when ESPN names no scorer on the play. */
   athleteId: string | null;
   description: string;
+  /** The scoring team's abbreviation. */
+  team: string | null;
+  quarter: number | null;
+  /** Time left in the quarter when it was scored, e.g. "12:35". */
+  clock: string | null;
 };
 
 /**
@@ -450,8 +455,8 @@ export type FirstTouchdown = {
  * been scored yet. On a touchdown pass the scorer is the receiver. The summary's scoring plays
  * don't name athletes, so the scorer comes from that one play in the play-by-play.
  */
-export async function getFirstTouchdown(eventId: string): Promise<FirstTouchdown | null> {
-  const data = await summaryData(eventId, "nfl");
+export async function getFirstTouchdown(eventId: string, ttl?: number): Promise<FirstTouchdown | null> {
+  const data = await summaryData(eventId, "nfl", ttl);
   const play = (data.scoringPlays ?? []).find(
     (p: any) => p.scoringType?.name === "touchdown" || p.scoringType?.abbreviation === "TD",
   );
@@ -464,6 +469,9 @@ export async function getFirstTouchdown(eventId: string): Promise<FirstTouchdown
     return {
       athleteId: /athletes\/(\d+)/.exec(scorer?.athlete?.$ref ?? "")?.[1] ?? null,
       description: String(play.text ?? ""),
+      team: play.team?.abbreviation ?? null,
+      quarter: typeof play.period?.number === "number" ? play.period.number : null,
+      clock: play.clock?.displayValue ?? null,
     };
   });
 }

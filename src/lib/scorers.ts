@@ -1,5 +1,5 @@
 import { listPredictions } from "./db";
-import { getGameStats, headshotUrl, type ScoreGame } from "./espn";
+import { getFirstTouchdown, getGameStats, headshotUrl, type ScoreGame } from "./espn";
 import { isModel, type Model } from "./labels";
 
 const HOUR = 60 * 60 * 1000;
@@ -107,4 +107,42 @@ export async function getTwoPlusTdPredictions(games: ScoreGame[]): Promise<Predi
       };
     }),
   );
+}
+
+export type FirstTdScorer = {
+  athleteId: string | null;
+  name: string;
+  team: string | null;
+  /** How he scored, e.g. "3 Yd Rush" or "9 Yd pass from Bryce Young", without the extra point. */
+  how: string;
+  quarter: number | null;
+  clock: string | null;
+};
+
+/**
+ * Each started game's first touchdown, by event id: the scorer, or null when there's been no
+ * touchdown yet (or none at all, once the game is final). A game whose plays can't be read is left out.
+ */
+export async function getFirstTdScorers(games: ScoreGame[]): Promise<Record<string, FirstTdScorer | null>> {
+  const entries = await Promise.all(
+    games
+      .filter((g) => g.state !== "pre")
+      .map(async (game) => {
+        const ttl = game.state === "post" ? HOUR : undefined;
+        try {
+          const td = await getFirstTouchdown(game.id, ttl);
+          if (!td) return [game.id, null] as const;
+          // The play text leads with the scorer's name, e.g. "Chuba Hubbard 3 Yd Rush (Ryan Fitzgerald Kick)".
+          const text = td.description.replace(/\s*\(.*\)\s*$/, "");
+          const stats = td.athleteId ? await getGameStats(game.id, "nfl", ttl).catch(() => null) : null;
+          const player = td.athleteId ? stats?.players[td.athleteId] : undefined;
+          const name = player?.name ?? /^(.+?)\s+\d+\s+Yd/i.exec(text)?.[1] ?? text;
+          const how = text.startsWith(name) ? text.slice(name.length).trim() : "";
+          return [game.id, { athleteId: td.athleteId, name, team: player?.team ?? td.team, how, quarter: td.quarter, clock: td.clock }] as const;
+        } catch {
+          return null;
+        }
+      }),
+  );
+  return Object.fromEntries(entries.filter((e) => e !== null));
 }

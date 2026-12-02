@@ -1,5 +1,5 @@
 import { forgetScoreboards, getWeekScores } from "@/lib/espn";
-import { getMultiTdScorers, getTwoPlusTdPredictions } from "@/lib/scorers";
+import { getFirstTdScorers, getMultiTdScorers, getTwoPlusTdPredictions } from "@/lib/scorers";
 import { withTotals } from "@/lib/totals";
 
 function parseWeek(request: Request): { week?: number; error?: Response } {
@@ -15,13 +15,14 @@ function parseWeek(request: Request): { week?: number; error?: Response } {
 async function scores(week?: number) {
   try {
     const scores = await getWeekScores(week);
-    const [withLines, multiTd, predictions] = await Promise.all([
+    const [withLines, multiTd, predictions, firstTd] = await Promise.all([
       withTotals(scores),
       getMultiTdScorers(scores.games),
       // Picks are extra: if they can't be read, the scores still load without them.
       getTwoPlusTdPredictions(scores.games).catch(() => []),
+      getFirstTdScorers(scores.games),
     ]);
-    return Response.json({ ...withLines, multiTd, predictions, fetchedAt: new Date().toISOString() });
+    return Response.json({ ...withLines, multiTd, predictions, firstTd, fetchedAt: new Date().toISOString() });
   } catch (error) {
     return Response.json({ error: (error as Error).message }, { status: 500 });
   }
