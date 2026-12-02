@@ -87,13 +87,13 @@ export function Watchlist() {
             </PageHeader>
 
             {error && (
-              <p className="mt-8 max-w-xl rounded-xl border border-destructive/30 bg-card px-6 py-4 type-caption text-destructive">
+              <p className="mb-4 max-w-xl rounded-xl border border-destructive/30 bg-card px-6 py-4 type-caption text-destructive">
                 {data ? error : `Couldn't load the watchlist: ${error}`}
               </p>
             )}
 
             {data && data.problems.length > 0 && (
-              <ul className="mt-8 grid max-w-xl gap-1 rounded-xl border border-destructive/30 bg-card px-6 py-4 type-caption text-destructive">
+              <ul className="mb-4 grid max-w-xl gap-1 rounded-xl border border-destructive/30 bg-card px-6 py-4 type-caption text-destructive">
                 {data.problems.map((problem) => (
                   <li key={problem}>{problem}</li>
                 ))}
@@ -109,7 +109,7 @@ export function Watchlist() {
             )}
 
             {data && data.players.length > 0 && (
-              <div className="mt-8 grid gap-4 md:grid-cols-2">
+              <div className="grid gap-4 md:grid-cols-2">
                 {data.players.map((player) => (
                   <PlayerCard key={player.athleteId} player={player} />
                 ))}

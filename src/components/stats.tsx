@@ -123,7 +123,7 @@ export function Stats() {
             </PageHeader>
 
             {error && (
-              <p className="mt-8 max-w-xl rounded-xl border border-destructive/30 bg-card px-6 py-4 type-caption text-destructive">
+              <p className="mb-4 max-w-xl rounded-xl border border-destructive/30 bg-card px-6 py-4 type-caption text-destructive">
                 {data ? error : `Couldn't load stats: ${error}`}
               </p>
             )}
@@ -148,7 +148,7 @@ function Leaders({ data }: { data: StatsData }) {
   const heading = "mb-2 type-fine text-muted-foreground";
 
   return (
-    <div className="mt-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
       {LEADERS.map((leader) => {
         const column = COLUMNS.find((c) => c.key === leader.column)!;
         const top = sortTeams(data.teams, column, leader.most).slice(0, 3);

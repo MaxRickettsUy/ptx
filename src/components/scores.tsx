@@ -128,7 +128,7 @@ export function Scores() {
             </PageHeader>
 
             {error && (
-              <p className="mt-8 max-w-xl rounded-xl border border-destructive/30 bg-card px-6 py-4 type-caption text-destructive">
+              <p className="mb-4 max-w-xl rounded-xl border border-destructive/30 bg-card px-6 py-4 type-caption text-destructive">
                 {data ? error : `Couldn't load scores: ${error}`}
               </p>
             )}
@@ -136,7 +136,7 @@ export function Scores() {
             {!shown && !error && <p className="py-32 text-center type-caption text-muted-foreground">Loading scores…</p>}
 
             {shown && shown.games.length === 0 && (
-              <p className="mt-10 text-muted-foreground">No games scheduled for week {shown.week}.</p>
+              <p className="text-muted-foreground">No games scheduled for week {shown.week}.</p>
             )}
 
             {shown && shown.games.length > 0 && (
@@ -285,7 +285,7 @@ function SortBar({ sort, sortHref }: { sort: Sort; sortHref: (sort: Sort) => str
 // A full week is sixteen games, so four across makes a 4×4 grid; byes leave the last row short.
 function GameGrid({ games, firstTd }: { games: ScoreGame[]; firstTd: Record<string, FirstTdScorer | null> }) {
   return (
-    <ul className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+    <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
       {games.map((game) => (
         // min-w-0 lets long first-TD text truncate instead of widening the column.
         <li key={game.id} className="min-w-0">

@@ -134,7 +134,7 @@ export function Lineups() {
 
             {shown && (
               <>
-                <div className="mt-8 mb-3 flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-2">
+                <div className="mt-6 mb-4 flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-2">
                   <WeekNav weeks={weeks} active={week} lineups={lineups.filter((l) => l.season === season)} href={(w) => href({ week: w })} />
                   <Pager page={page} pages={inWeek.length} href={(n) => href({ week, page: n })} />
                 </div>
