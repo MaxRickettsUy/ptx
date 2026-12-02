@@ -34,6 +34,33 @@ export type Database = {
   }
   public: {
     Tables: {
+      game_totals: {
+        Row: {
+          closed: boolean
+          event_id: string
+          over_under: number
+          provider: string | null
+          sport: string
+          updated_at: string
+        }
+        Insert: {
+          closed?: boolean
+          event_id: string
+          over_under: number
+          provider?: string | null
+          sport: string
+          updated_at?: string
+        }
+        Update: {
+          closed?: boolean
+          event_id?: string
+          over_under?: number
+          provider?: string | null
+          sport?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       leagues: {
         Row: {
           created_at: string

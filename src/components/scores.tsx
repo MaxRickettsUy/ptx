@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { PanelHeader, SectionNav } from "@/components/section-nav";
+import { Badge } from "@/components/ui/badge";
 import {
   Sidebar,
   SidebarContent,
@@ -26,7 +27,8 @@ import { cn } from "@/lib/utils";
 const LIVE_POLL_MS = 15_000;
 const IDLE_POLL_MS = 60_000;
 
-type ScoresData = WeekScores & { fetchedAt: string };
+// totalsProblem says why over/unders are missing, when they are.
+type ScoresData = WeekScores & { fetchedAt: string; totalsProblem?: string | null };
 
 type Sort = "kickoff" | "most" | "fewest";
 
@@ -129,6 +131,8 @@ export function Scores() {
             {shown && shown.byes.length > 0 && (
               <p className="mt-6 type-caption text-muted-foreground">On bye: {shown.byes.join(", ")}</p>
             )}
+
+            {shown?.totalsProblem && <p className="mt-2 type-fine text-muted-foreground">{shown.totalsProblem}</p>}
           </div>
         </section>
       </SidebarInset>
@@ -221,6 +225,19 @@ function GameGrid({ games }: { games: ScoreGame[] }) {
   );
 }
 
+// How a final total landed against the line, as a badge: green for over, red for under, grey on a
+// push (only possible on a whole-number line).
+const OVER_UNDER: Record<"over" | "under" | "push", { label: string; className: string }> = {
+  over: { label: "Over", className: "bg-hit text-white dark:text-black" },
+  under: { label: "Under", className: "bg-miss text-white" },
+  push: { label: "Push", className: "bg-secondary text-muted-foreground" },
+};
+
+function OverUnderBadge({ total, line }: { total: number; line: number }) {
+  const result = OVER_UNDER[total > line ? "over" : total < line ? "under" : "push"];
+  return <Badge className={cn("h-5 px-2", result.className)}>{result.label}</Badge>;
+}
+
 function GameCard({ game }: { game: ScoreGame }) {
   const started = game.state !== "pre";
   const final = game.state === "post";
@@ -253,14 +270,22 @@ function GameCard({ game }: { game: ScoreGame }) {
       {row(game.away, game.home)}
       {row(game.home, game.away)}
       <div className="flex items-center justify-between gap-3 border-t pt-2 type-fine tabular-nums">
-        <span className={cn(game.state === "in" ? "text-primary" : "text-muted-foreground")}>
+        <span className={cn("leading-none", game.state === "in" ? "text-primary" : "text-muted-foreground")}>
           {started ? game.detail : kickoff}
         </span>
-        {started && (
-          <span className="text-muted-foreground">
-            Total <span className="font-semibold text-foreground">{game.total}</span>
-          </span>
-        )}
+        <span className="flex items-center gap-2 leading-none text-muted-foreground">
+          {started && (
+            <span>
+              Total <span className="font-semibold text-foreground">{game.total}</span>
+            </span>
+          )}
+          {game.overUnder !== null && (
+            <span>
+              O/U <span className="text-foreground">{game.overUnder}</span>
+            </span>
+          )}
+          {final && game.overUnder !== null && <OverUnderBadge total={game.total} line={game.overUnder} />}
+        </span>
       </div>
     </article>
   );

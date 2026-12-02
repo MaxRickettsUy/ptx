@@ -13,6 +13,7 @@ ptx tracks NFL and NBA player-prop parlays. Slips are built conversationally in 
 ```bash
 supabase start               # local Postgres via Docker; applies supabase/migrations
 pnpm db:pull                 # reset local DB and copy prod's data into it (scripts/db-pull.sh)
+pnpm totals:backfill [--prod] # store closing over/unders for every past game (local, or hosted with --prod)
 pnpm dev                     # http://localhost:3000
 pnpm lint                    # eslint
 npx tsc --noEmit             # typecheck (no separate script)
@@ -45,9 +46,10 @@ Commit straight to `main` and push; don't create feature branches or PRs.
 - Team logos live in `public/team-logos/{nfl,nba}/` (the leagues share abbreviations) and are downloaded by `pnpm logos`.
 - `src/lib/fantasy.ts` holds the lineup slots, scoring presets (`standard`, `half_ppr`, `ppr`) and the pure points rules. Each lineup belongs to a row in `leagues` (a user-chosen name, unique ignoring case, plus the team name and scoring), one lineup per league per week; the page filters by `?league=<id>`. `src/lib/lineups.ts` is the lineups page's `board.ts`: it scores saved lineups against live box scores and **also settles on read**, writing each player's final points and stat line once their game is final, then the lineup's totals and result. D/ST lines come from team totals in `espn.ts` (`GameStats.defenses`). It isn't marked `server-only` because the MCP server's `get_matchup` calls `getLineups()` too.
 - `src/lib/season.ts` totals every regular-season week's final scores per team for the Stats page. Finished weeks are fetched with a 1-hour TTL.
+- `src/lib/totals.ts` gives each game on the Scores page its over/under (DraftKings via ESPN) and **writes on read** to `game_totals`: before kickoff it keeps the scoreboard's current line; once a game starts it stores the closing line from ESPN's odds feed (`getClosingTotal`) and never refetches it, since the scoreboard drops lines after the game.
 - `src/lib/db.ts` uses the Supabase **secret key** (bypasses RLS; tables have RLS on with no policies). It's shared by the Next server and the MCP server; never import it into a client component.
 
-**MCP server (`mcp/server.mts`)**, registered in `.mcp.json` and run with `tsx`, imports `src/lib/*` directly and loads `.env.local` itself. It talks over stdio, so **nothing it imports may write to stdout**. Lines always come from the user; there's no odds feed.
+**MCP server (`mcp/server.mts`)**, registered in `.mcp.json` and run with `tsx`, imports `src/lib/*` directly and loads `.env.local` itself. It talks over stdio, so **nothing it imports may write to stdout**. Prop lines always come from the user; there's no odds feed for props.
 
 ## UI conventions
 

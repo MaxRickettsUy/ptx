@@ -148,7 +148,13 @@ export async function getScoreboard(
 
 export type ScoreTeam = TeamSide & { name: string; record: string | null; quarters: number[] };
 
-export type ScoreGame = Omit<Game, "home" | "away"> & { home: ScoreTeam; away: ScoreTeam; total: number };
+export type ScoreGame = Omit<Game, "home" | "away"> & {
+  home: ScoreTeam;
+  away: ScoreTeam;
+  total: number;
+  /** The book's projected combined points. The scoreboard only carries it before kickoff; src/lib/totals.ts fills it in after. */
+  overUnder: number | null;
+};
 
 export type WeekScores = {
   week: number;
@@ -183,7 +189,14 @@ export async function getWeekScores(week?: number, ttl?: number): Promise<WeekSc
         quarters: (c.linescores ?? []).map((l: any) => num(l.value)),
       };
     };
-    return { ...game, home: side(game.home), away: side(game.away), total: game.home.score + game.away.score };
+    const line = competition.odds?.[0]?.overUnder;
+    return {
+      ...game,
+      home: side(game.home),
+      away: side(game.away),
+      total: game.home.score + game.away.score,
+      overUnder: typeof line === "number" ? line : null,
+    };
   });
 
   return {
@@ -193,6 +206,21 @@ export async function getWeekScores(week?: number, ttl?: number): Promise<WeekSc
     games,
     byes: (data.week?.teamsOnBye ?? []).map((t: any) => t.abbreviation),
   };
+}
+
+/**
+ * An NFL game's closing over/under (the line at kickoff), from ESPN's odds feed, which keeps it after
+ * the game unlike the scoreboard. Null when ESPN has no line for the game.
+ */
+export async function getClosingTotal(eventId: string): Promise<{ overUnder: number; provider: string | null } | null> {
+  const data = await cached(`odds:nfl:${eventId}`, 60 * 60 * SECOND, () =>
+    getJson(`${CORE}/events/${encodeURIComponent(eventId)}/competitions/${encodeURIComponent(eventId)}/odds`),
+  );
+  for (const item of data.items ?? []) {
+    const value = Number(item.close?.total?.american ?? item.overUnder);
+    if (Number.isFinite(value) && value > 0) return { overUnder: value, provider: item.provider?.name ?? null };
+  }
+  return null;
 }
 
 type BoxFields = Record<string, (line: PlayerLine, raw: string) => void>;

@@ -8,7 +8,8 @@
     "start": "next start",
     "lint": "eslint",
     "logos": "tsx scripts/download-team-logos.mts",
-    "db:pull": "scripts/db-pull.sh"
+    "db:pull": "scripts/db-pull.sh",
+    "totals:backfill": "tsx scripts/backfill-totals.mts"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",

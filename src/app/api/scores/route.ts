@@ -1,4 +1,5 @@
 import { forgetScoreboards, getWeekScores } from "@/lib/espn";
+import { withTotals } from "@/lib/totals";
 
 function parseWeek(request: Request): { week?: number; error?: Response } {
   const raw = new URL(request.url).searchParams.get("week");
@@ -12,7 +13,7 @@ function parseWeek(request: Request): { week?: number; error?: Response } {
 
 async function scores(week?: number) {
   try {
-    return Response.json({ ...(await getWeekScores(week)), fetchedAt: new Date().toISOString() });
+    return Response.json({ ...(await withTotals(await getWeekScores(week))), fetchedAt: new Date().toISOString() });
   } catch (error) {
     return Response.json({ error: (error as Error).message }, { status: 500 });
   }
