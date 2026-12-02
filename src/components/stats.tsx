@@ -96,7 +96,7 @@ export function SeasonStats() {
 
   return (
     <section aria-labelledby="season-heading" className="mt-16">
-      <h2 id="season-heading" className="font-heading type-display">
+      <h2 id="season-heading" className="scroll-mt-14 font-heading type-display">
         Season so far.
       </h2>
 
