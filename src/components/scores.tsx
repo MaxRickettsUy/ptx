@@ -119,8 +119,9 @@ export function Scores() {
             {data && data.weeks.length > 0 && (
               <>
                 <SortBar sort={sort} sortHref={sortHref} />
-                {/* Four weeks across on a wide screen, newest first, each cell one week's games. */}
-                <div className="mt-6 grid items-start gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                {/* Four weeks across on a wide screen, newest first, each cell one week's games. Every row
+                    is as tall as the longest week, so a week with byes leaves space rather than a short card. */}
+                <div className="mt-6 grid auto-rows-fr gap-4 sm:grid-cols-2 xl:grid-cols-4">
                   {data.weeks.map((week, i) => (
                     <WeekCell key={week.week} week={week} sort={sort} current={i === 0 && week.currentWeek === week.week} />
                   ))}
@@ -140,7 +141,7 @@ function WeekCell({ week, sort, current }: { week: WeekScores; sort: Sort; curre
   const id = weekAnchor(week.week);
   return (
     // scroll-mt keeps the heading clear of Safari's translucent toolbar when jumped to.
-    <section id={id} aria-labelledby={`${id}-heading`} className="scroll-mt-14 rounded-xl border bg-card py-3">
+    <section id={id} aria-labelledby={`${id}-heading`} className="flex scroll-mt-14 flex-col rounded-xl border bg-card py-3">
       <h2 id={`${id}-heading`} className="flex items-baseline justify-between gap-3 px-4 pb-2 font-heading type-tagline font-semibold">
         Week {week.week}
         {current && <span className="type-fine font-normal text-primary">This week</span>}
@@ -154,7 +155,7 @@ function WeekCell({ week, sort, current }: { week: WeekScores; sort: Sort; curre
           ))}
         </ul>
       )}
-      {week.byes.length > 0 && <p className="mt-2 px-4 type-fine text-muted-foreground">Bye: {week.byes.join(", ")}</p>}
+      {week.byes.length > 0 && <p className="mt-auto px-4 pt-2 type-fine text-muted-foreground">Bye: {week.byes.join(", ")}</p>}
     </section>
   );
 }
