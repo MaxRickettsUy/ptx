@@ -284,8 +284,8 @@ function SidePanel({ board, days, activeKey }: { board: BoardData | null; days: 
   );
 }
 
-// On a past day, the lanes still in play start collapsed: whatever is left in them is usually
-// a slip that never got graded, not something to watch.
+// An empty lane starts collapsed. On a past day, the lanes still in play do too: whatever is
+// left in them is usually a slip that never got graded, not something to watch.
 const LANES: { title: string; empty: string; statuses: ParlayStatus[]; collapsedWhenPast: boolean; className?: string }[] = [
   { title: "Pending", empty: "Nothing waiting to start.", statuses: ["pending"], collapsedWhenPast: true },
   // Stacked on a phone, the live lane goes first since it's the one being watched.
@@ -387,7 +387,10 @@ function Lanes({
   onSelect: (id: string) => void;
 }) {
   const [toggled, setToggled] = useState<Record<string, boolean>>({});
-  const isCollapsed = (lane: (typeof LANES)[number]) => toggled[lane.title] ?? (past && lane.collapsedWhenPast);
+  const slipsIn = (lane: (typeof LANES)[number]) => parlays.filter((p) => lane.statuses.includes(p.status));
+  // A lane the user hasn't touched follows its slips, so it opens by itself once one arrives.
+  const isCollapsed = (lane: (typeof LANES)[number]) =>
+    toggled[lane.title] ?? (slipsIn(lane).length === 0 || (past && lane.collapsedWhenPast));
   const columns = LANES.map((lane) => (isCollapsed(lane) ? "auto" : "minmax(0,1fr)")).join(" ");
 
   return (
@@ -396,7 +399,7 @@ function Lanes({
       className="mt-4 grid items-start gap-5 xl:min-h-0 xl:flex-1 xl:grid-cols-(--lanes) xl:grid-rows-[minmax(0,1fr)]"
     >
       {LANES.map((lane) => {
-        const slips = parlays.filter((p) => lane.statuses.includes(p.status));
+        const slips = slipsIn(lane);
         const collapsed = isCollapsed(lane);
         return (
           <section
