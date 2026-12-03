@@ -1,6 +1,7 @@
 export type GameState = "pre" | "in" | "post";
 export type Direction = "over" | "under";
-export type LegStatus = "pending" | "live" | "hit" | "lost" | "push";
+/** "void" is a leg the book voided; it never comes from the box score, only from the user. */
+export type LegStatus = "pending" | "live" | "hit" | "lost" | "push" | "void";
 export type ParlayStatus = "pending" | "live" | "won" | "lost" | "push";
 
 export function gradeLeg(input: {
@@ -32,8 +33,11 @@ export function gradeQuarters(quarters: LegStatus[]): LegStatus {
   return "live";
 }
 
-export function gradeParlay(legs: LegStatus[]): ParlayStatus {
-  if (legs.length === 0) return "pending";
+/** Voided legs drop out, as books settle them; a slip with every leg voided is a push. */
+export function gradeParlay(statuses: LegStatus[]): ParlayStatus {
+  if (statuses.length === 0) return "pending";
+  const legs = statuses.filter((s) => s !== "void");
+  if (legs.length === 0) return "push";
   if (legs.includes("lost")) return "lost";
   if (legs.every((s) => s === "push")) return "push";
   if (legs.every((s) => s === "hit" || s === "push")) return "won";

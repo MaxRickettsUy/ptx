@@ -106,6 +106,7 @@ export type Database = {
           sport: string
           stat: string
           team_abbr: string | null
+          voided_at: string | null
         }
         Insert: {
           athlete_id: string
@@ -127,6 +128,7 @@ export type Database = {
           sport?: string
           stat: string
           team_abbr?: string | null
+          voided_at?: string | null
         }
         Update: {
           athlete_id?: string
@@ -148,6 +150,7 @@ export type Database = {
           sport?: string
           stat?: string
           team_abbr?: string | null
+          voided_at?: string | null
         }
         Relationships: [
           {

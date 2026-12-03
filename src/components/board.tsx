@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronDown, Circle, CircleCheck, CircleX, Copy, Lock } from "lucide-react";
+import { ChevronDown, Circle, CircleCheck, CircleSlash, CircleX, Copy, Lock } from "lucide-react";
 import Link from "next/link";
 import type { IconType } from "react-icons";
 import { BsOpenai } from "react-icons/bs";
@@ -130,6 +130,19 @@ export function Board() {
     refresh();
   }
 
+  async function voidLeg(leg: BoardLeg, voided: boolean) {
+    const res = await fetch(`/api/legs/${leg.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ voided }),
+    });
+    if (!res.ok) {
+      setError(voided ? "Couldn't void that leg." : "Couldn't restore that leg.");
+      return;
+    }
+    refresh();
+  }
+
   async function remove(parlay: BoardParlay) {
     const res = await fetch(`/api/parlays/${parlay.id}`, { method: "DELETE" });
     if (!res.ok) {
@@ -160,7 +173,7 @@ export function Board() {
   const selected =
     slips.find((p) => p.id === selectedId) ??
     (hasDetailColumn ? (slips.find((p) => p.status === "live") ?? slips[0] ?? null) : null);
-  const actions: SlipActions = { onDelete: remove, onMarkLost: markLost, onLockIn: lockIn, onSetStake: setStake };
+  const actions: SlipActions = { onDelete: remove, onMarkLost: markLost, onLockIn: lockIn, onSetStake: setStake, onVoidLeg: voidLeg };
 
   return (
     <SidebarProvider open={panelOpen} onOpenChange={setPanelOpen}>
@@ -321,6 +334,7 @@ type SlipActions = {
   onMarkLost: (parlay: BoardParlay, markedLost: boolean) => void;
   onLockIn: (parlay: BoardParlay, lockedIn: boolean) => void;
   onSetStake: (parlay: BoardParlay, stake: Stake) => void;
+  onVoidLeg: (leg: BoardLeg, voided: boolean) => void;
 };
 
 // How the lanes are ordered, as "key:direction". Kickoff is the day's own order, soonest first.
@@ -604,7 +618,15 @@ function TeamLogos({ teams, className }: { teams: { abbr: string; logo: string }
 }
 
 // The full slip: header, wager band and footer stay put while the legs scroll between them.
-function SlipDetail({ parlay, inSheet = false, onDelete, onMarkLost, onLockIn, onSetStake }: { parlay: BoardParlay; inSheet?: boolean } & SlipActions) {
+function SlipDetail({
+  parlay,
+  inSheet = false,
+  onDelete,
+  onMarkLost,
+  onLockIn,
+  onSetStake,
+  onVoidLeg,
+}: { parlay: BoardParlay; inSheet?: boolean } & SlipActions) {
   const hits = parlay.legs.filter((l) => l.status === "hit").length;
   const [noteOpen, setNoteOpen] = useState(false);
   const [stakeOpen, setStakeOpen] = useState(false);
@@ -662,7 +684,7 @@ function SlipDetail({ parlay, inSheet = false, onDelete, onMarkLost, onLockIn, o
       <CardContent data-slot="slip-legs" className="min-h-0 flex-1 overflow-y-auto overscroll-contain py-3">
         <ul className="divide-y">
           {parlay.legs.map((leg) => (
-            <LegRow key={leg.id} leg={leg} />
+            <LegRow key={leg.id} leg={leg} onVoid={(voided) => onVoidLeg(leg, voided)} />
           ))}
         </ul>
       </CardContent>
@@ -984,13 +1006,16 @@ const LEG_FILL: Record<LegStatus, string> = {
   hit: "bg-hit",
   lost: "bg-miss",
   push: "bg-muted-foreground",
+  void: "bg-muted-foreground",
 };
 
-// A leg shows one of three marks: hit, missed, or an empty circle for anything not yet decided.
+// A leg shows one of four marks: hit, missed, a slashed circle when voided, or an empty circle for
+// anything not yet decided.
 function LegMark({ status, className: size = "size-5" }: { status: LegStatus; className?: string }) {
   const className = cn("shrink-0", size);
   if (status === "hit") return <CircleCheck role="img" aria-label="Hit" className={cn(className, "text-hit")} />;
   if (status === "lost") return <CircleX role="img" aria-label="Missed" className={cn(className, "text-miss")} />;
+  if (status === "void") return <CircleSlash role="img" aria-label="Voided" className={cn(className, "text-muted-foreground")} />;
   const label = status === "live" ? "In progress" : status === "push" ? "Push" : "Pending";
   return <Circle role="img" aria-label={label} className={cn(className, "text-muted-foreground/60")} />;
 }
@@ -1062,13 +1087,15 @@ function LegBar({ leg, value, status, started }: { leg: BoardLeg; value: number;
   );
 }
 
-function LegRow({ leg }: { leg: BoardLeg }) {
+// A voided leg stays on the slip, dimmed, still showing how its player did, so it's easy to see
+// what was dropped and to restore it if the void was a mistake.
+function LegRow({ leg, onVoid }: { leg: BoardLeg; onVoid: (voided: boolean) => void }) {
   const started = leg.game.state !== "pre";
   // Four quarters each have their own number, so the headline is how many of them are in the bag.
   const headline = leg.quarters ? `${leg.quarters.filter((q) => q.status === "hit").length}/4` : leg.value;
 
   return (
-    <li className="py-3 first:pt-0 last:pb-0">
+    <li className={cn("py-3 first:pt-0 last:pb-0", leg.voided && "opacity-60")}>
       {/* One row for who and how many; the bet itself gets the full width underneath, since
           beside a photo on a narrow card it wrapped to three or four lines. */}
       <div className="flex items-center gap-2">
@@ -1085,16 +1112,29 @@ function LegRow({ leg }: { leg: BoardLeg }) {
           {started ? headline : "–"}
         </p>
       </div>
-      <p className="mt-1 type-fine text-muted-foreground">
-        {leg.betLabel ?? (
-          <>
-            <span className="capitalize">{leg.direction}</span> {leg.line} {lowerFirst(leg.statLabel)}
-          </>
-        )}
-        {leg.periodLabel && `, ${lowerFirst(leg.periodLabel)}`}
-        <span className="mx-1.5">·</span>
-        {[leg.position, leg.team].filter(Boolean).join(", ")}
-      </p>
+      <div className="mt-1 flex items-baseline gap-3 type-fine text-muted-foreground">
+        <p className="min-w-0 flex-1">
+          {leg.voided && <span className="font-semibold text-foreground">Voided · </span>}
+          <span className={cn(leg.voided && "line-through")}>
+            {leg.betLabel ?? (
+              <>
+                <span className="capitalize">{leg.direction}</span> {leg.line} {lowerFirst(leg.statLabel)}
+              </>
+            )}
+            {leg.periodLabel && `, ${lowerFirst(leg.periodLabel)}`}
+          </span>
+          <span className="mx-1.5">·</span>
+          {[leg.position, leg.team].filter(Boolean).join(", ")}
+        </p>
+        <button
+          type="button"
+          onClick={() => onVoid(!leg.voided)}
+          aria-label={`${leg.voided ? "Restore" : "Void"} ${leg.playerName}'s leg`}
+          className="shrink-0 cursor-pointer underline-offset-2 transition-colors hover:text-foreground hover:underline"
+        >
+          {leg.voided ? "Restore" : "Void"}
+        </button>
+      </div>
 
       {leg.quarters ? (
         <ol className="mt-2 grid grid-cols-4 gap-4">

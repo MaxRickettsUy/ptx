@@ -41,7 +41,10 @@ export type BoardLeg = {
   value: number;
   /** Q1 to Q4, on each-quarter legs only. */
   quarters: { value: number; status: LegStatus }[] | null;
+  /** "void" when the leg is voided, whatever the box score says. */
   status: LegStatus;
+  /** The book voided this leg, so it no longer counts towards the slip. */
+  voided: boolean;
   game: {
     label: string;
     date: string;
@@ -189,6 +192,7 @@ export async function getBoard(): Promise<Board> {
         line,
         periodLabel: period === "game" ? null : PERIODS[period].label,
         quarters: null,
+        voided: leg.voided_at !== null,
       };
 
       if (leg.result) {
@@ -274,7 +278,7 @@ export async function getBoard(): Promise<Board> {
         }
       }
 
-      if (game.state === "post" && settleable && status !== "pending" && status !== "live") {
+      if (game.state === "post" && settleable && status !== "pending" && status !== "live" && status !== "void") {
         writes.push(settleLegQuietly(leg, value, status, quarters?.map((q) => q.value) ?? null, problems));
       }
 
@@ -286,6 +290,9 @@ export async function getBoard(): Promise<Board> {
         game: { label: game.label, date: game.date, state: game.state, detail: game.detail, score: score(game) },
       };
     });
+    // A voided leg still shows (and stores) how its player did, but counts as void. Its own result
+    // was settled above as usual, so restoring it needs nothing refetched.
+    for (const leg of legs) if (leg.voided) leg.status = "void";
     // A slip reads in the order its games kick off; legs in the same game keep the order they were saved in.
     legs.sort((a, b) => (Date.parse(a.game.date) || 0) - (Date.parse(b.game.date) || 0));
 
@@ -294,7 +301,9 @@ export async function getBoard(): Promise<Board> {
     // A hand-written-off slip reads as lost, but its legs keep updating and the stored result
     // still records what the box score eventually says.
     const status = markedLost ? "lost" : graded;
-    const allFinal = legs.length > 0 && legs.every((l) => l.game.state === "post" && l.status !== "pending" && l.status !== "live");
+    // A voided leg can't hold the slip open, even if its game hasn't finished.
+    const allFinal =
+      legs.length > 0 && legs.every((l) => l.voided || (l.game.state === "post" && l.status !== "pending" && l.status !== "live"));
     if (!parlay.result && allFinal && graded !== "pending" && graded !== "live") {
       writes.push(settleParlay(parlay.id, graded).catch((error) => void problems.push(`Could not settle parlay: ${error.message}`)));
     }

@@ -17,6 +17,7 @@ import {
   removeFromWatchlist,
   saveLeague,
   saveLineup,
+  setLegVoided,
   updateLeg,
   type LegChanges,
   type LegWithSlip,
@@ -297,13 +298,14 @@ const describeLeg = (leg: LegWithSlip) => ({
   line: Number(leg.line),
   period: leg.period,
   settled: leg.result,
+  voided: leg.voided_at !== null,
 });
 
 server.registerTool(
   "update_leg",
   {
     description:
-      "Change a leg on a slip that's already saved, e.g. when the user actually bet the under or the book moved the line. It changes the market, direction, line or period; to swap the player, tell the user to delete the slip on the board and save it again. Find the leg with athlete_id and event_id (from search_players and get_schedule); if that player has more than one leg in that game, nothing is changed and the matches come back with their leg_id, so ask the user which one they mean and call again with leg_id. A leg or slip that had already settled is graded again on the board's next load. Confirm the change with the user before calling.",
+      "Change a leg on a slip that's already saved, e.g. when the user actually bet the under or the book moved the line. It changes the market, direction, line or period, or voids the leg (voided: true) when the book voided it, most often because the player didn't play; a voided leg drops out of the slip's grading, and voided: false restores it. To swap the player, tell the user to delete the slip on the board and save it again. Find the leg with athlete_id and event_id (from search_players and get_schedule); if that player has more than one leg in that game, nothing is changed and the matches come back with their leg_id, so ask the user which one they mean and call again with leg_id. A leg or slip that had already settled is graded again on the board's next load. Confirm the change with the user before calling.",
     inputSchema: {
       leg_id: z.string().optional().describe("The leg to change, as an earlier update_leg call returned it. Pass this or athlete_id with event_id."),
       athlete_id: z.string().optional().describe("ESPN athlete id of the leg's player, as search_players returns it"),
@@ -312,9 +314,10 @@ server.registerTool(
       direction: z.enum(["over", "under"]).optional().describe("New direction"),
       line: z.number().optional().describe("New line, exactly as the user gave it. Record '60+' as 59.5."),
       period: z.enum(PERIOD_KEYS).optional().describe("New period; NFL only, as in save_parlay"),
+      voided: z.boolean().optional().describe("true to void the leg as the book did, false to restore a voided leg"),
     },
   },
-  ({ leg_id, athlete_id, event_id, stat, direction, line, period }) =>
+  ({ leg_id, athlete_id, event_id, stat, direction, line, period, voided }) =>
     respond(async () => {
       const changes: LegChanges = {
         ...(stat && { stat }),
@@ -322,7 +325,9 @@ server.registerTool(
         ...(line !== undefined && { line }),
         ...(period && { period }),
       };
-      if (Object.keys(changes).length === 0) return { updated: false, problems: ["Pass at least one of stat, direction, line or period to change."] };
+      if (Object.keys(changes).length === 0 && voided === undefined) {
+        return { updated: false, problems: ["Pass at least one of stat, direction, line, period or voided to change."] };
+      }
 
       let legs: LegWithSlip[];
       if (leg_id) legs = await findLegs({ id: leg_id });
@@ -350,11 +355,13 @@ server.registerTool(
       const problem = marketProblem({ ...next, stat: next.stat, period: next.period });
       if (problem) return { updated: false, problems: [problem] };
 
-      await updateLeg(leg, changes);
+      if (Object.keys(changes).length > 0) await updateLeg(leg, changes);
+      if (voided !== undefined) await setLegVoided(leg.id, voided);
+      const voidedAt = voided === undefined ? leg.voided_at : voided ? new Date().toISOString() : null;
       return {
         updated: true,
         was: describeLeg(leg),
-        now: describeLeg({ ...leg, ...changes, result: null }),
+        now: describeLeg({ ...leg, ...changes, result: Object.keys(changes).length > 0 ? null : leg.result, voided_at: voidedAt }),
         board_url: BOARD_URL,
       };
     }),

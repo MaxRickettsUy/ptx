@@ -41,7 +41,7 @@ Commit straight to `main` and push; don't create feature branches or PRs.
 - Quarter-by-quarter player stats aren't in the box score. `quarterStatsFromPlays` rebuilds them from play-by-play text, and `board.ts` refuses to settle a quarter leg whose quarters don't sum to the official box-score total. That parser is NFL-only, so `save_parlay` limits NBA legs to `period: game`.
 - `src/lib/stats.ts` is the registry of sports (`SPORTS`), trackable markets (`STATS`, each tagged with its sport) and periods (`PERIODS`). Adding a market there makes it available to both the MCP `save_parlay` tool and the board. `monotonic: false` (yardage) means the leg can only settle at the final whistle.
 - `src/lib/grade.ts` holds the pure leg/parlay status rules.
-- `src/lib/board.ts` joins saved legs with live stats. **It also settles on read:** when a game is final, `getBoard()` writes leg and parlay results back to the database as a side effect of `GET /api/board`.
+- `src/lib/board.ts` joins saved legs with live stats. **It also settles on read:** when a game is final, `getBoard()` writes leg and parlay results back to the database as a side effect of `GET /api/board`. A leg can be voided (`legs.voided_at`, from the board's leg rows via `PATCH /api/legs/[id]` or MCP `update_leg`): it keeps its own result but counts as `void`, which `gradeParlay` drops, and voiding or restoring clears the slip's stored result so it's graded again.
 - `src/lib/demo.ts`: any leg whose `event_id` starts with `demo-` is graded against a simulated, always-live game on a one-hour loop, for trying the board when no real game is on.
 - Team logos live in `public/team-logos/{nfl,nba}/` (the leagues share abbreviations) and are downloaded by `pnpm logos`.
 - `src/lib/fantasy.ts` holds the lineup slots, scoring presets (`standard`, `half_ppr`, `ppr`) and the pure points rules. Each lineup belongs to a row in `leagues` (a user-chosen name, unique ignoring case, plus the team name and scoring), one lineup per league per week; the page filters by `?league=<id>`. `src/lib/lineups.ts` is the lineups page's `board.ts`: it scores saved lineups against live box scores and **also settles on read**, writing each player's final points and stat line once their game is final, then the lineup's totals and result. D/ST lines come from team totals in `espn.ts` (`GameStats.defenses`). It isn't marked `server-only` because the MCP server's `get_matchup` calls `getLineups()` too.
@@ -61,5 +61,5 @@ Commit straight to `main` and push; don't create feature branches or PRs.
 
 ## Known limits (by design)
 
-- An inactive player shows 0, so an over grades as missed; sportsbooks usually void those legs.
+- An inactive player shows 0, so an over grades as missed; sportsbooks usually void those legs, so void it on the board by hand. A voided leg doesn't change the slip's payout, since the board has no per-leg odds; correct the payout in the slip's stake editor.
 - The `/parlay` conversation isn't stored; only the slip's note is.

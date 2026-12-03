@@ -74,6 +74,8 @@ After saving, tell the user it's on the board at the `board_url` `save_parlay` r
 
 When the user says a saved leg is wrong (they actually took the under, the book moved the line), use `update_leg` rather than saving the slip again. It changes a leg's market, direction, line or period. Look up the player's `athlete_id` and the game's `event_id` as for a new leg and pass the changes. If the player has more than one saved leg in that game, it changes nothing and returns the matches, each with its slip's name and a `leg_id`: ask which one they mean unless it's clear from what they said, then call again with that `leg_id`. If the leg or its slip had already settled, the board grades it again from the box score, so say how it now stands. It can't swap the player; for that, the slip has to be deleted on the board and saved again.
 
+When the book voided a leg (most often because the player didn't play), call `update_leg` with `voided: true`; `voided: false` restores it. A voided leg stays on the slip but drops out of its grading, as the book settles it, and a slip whose legs are all voided is a push. The board can't reprice the slip without the void, so ask what the book now pays and offer to correct the payout on the board.
+
 If the slip's `notes` describe the leg the old way, mention it: notes can't be edited from here.
 
 ## Style

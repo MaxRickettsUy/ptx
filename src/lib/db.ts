@@ -41,6 +41,8 @@ export type LegRow = {
   /** What an each-quarter leg finished with in each of the four quarters. */
   quarter_values: number[] | null;
   result: "hit" | "lost" | "push" | null;
+  /** When the book voided the leg; null while it counts. */
+  voided_at: string | null;
 };
 
 export type ParlayRow = {
@@ -62,7 +64,7 @@ export type ParlayRow = {
   legs: LegRow[];
 };
 
-export type NewLeg = Omit<LegRow, "id" | "parlay_id" | "position_in_parlay" | "final_value" | "quarter_values" | "result">;
+export type NewLeg = Omit<LegRow, "id" | "parlay_id" | "position_in_parlay" | "final_value" | "quarter_values" | "result" | "voided_at">;
 
 export async function listParlays(): Promise<ParlayRow[]> {
   const { data, error } = await db()
@@ -137,6 +139,25 @@ export async function updateLeg(leg: LegRow, changes: LegChanges): Promise<void>
   if (error) throw new Error(error.message);
   const { error: parlayError } = await db().from("parlays").update({ result: null, settled_at: null }).eq("id", leg.parlay_id);
   if (parlayError) throw new Error(parlayError.message);
+}
+
+/**
+ * Voids a leg, as the book does when a player doesn't play, or restores it. The leg keeps its own
+ * stored result; its slip's is cleared so the board grades the slip again without it. Returns
+ * false when there's no such leg.
+ */
+export async function setLegVoided(id: string, voided: boolean): Promise<boolean> {
+  const { data, error } = await db()
+    .from("legs")
+    .update({ voided_at: voided ? new Date().toISOString() : null })
+    .eq("id", id)
+    .select("parlay_id");
+  if (error) throw new Error(error.message);
+  const parlayId = data?.[0]?.parlay_id;
+  if (!parlayId) return false;
+  const { error: parlayError } = await db().from("parlays").update({ result: null, settled_at: null }).eq("id", parlayId);
+  if (parlayError) throw new Error(parlayError.message);
+  return true;
 }
 
 export async function deleteParlay(id: string): Promise<void> {
