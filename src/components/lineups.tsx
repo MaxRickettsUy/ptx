@@ -2,13 +2,14 @@
 
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { PanelHeader, SectionNav } from "@/components/section-nav";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { PlayerLink } from "@/components/player-link";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
   Sidebar,
   SidebarContent,
@@ -136,7 +137,7 @@ export function Lineups() {
             {shown && (
               <>
                 <div className="mt-6 mb-4 flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-2">
-                  <WeekNav weeks={weeks} active={week} lineups={lineups.filter((l) => l.season === season)} href={(w) => href({ week: w })} />
+                  <WeekSelect weeks={weeks} active={week} lineups={lineups.filter((l) => l.season === season)} href={(w) => href({ week: w })} />
                   <Pager page={page} pages={inWeek.length} href={(n) => href({ week, page: n })} />
                 </div>
                 <MatchupCard key={shown.id} lineup={shown} showLeague={!league} />
@@ -158,28 +159,30 @@ function ordered(data: LineupsData | null, league: League | null): Lineup[] {
     .toSorted((a, b) => b.season - a.season || b.week - a.week || (rank.get(a.leagueId) ?? 0) - (rank.get(b.leagueId) ?? 0));
 }
 
-// One tab per saved week; a week with a game on shows a pulsing dot.
-function WeekNav({ weeks, active, lineups, href }: { weeks: number[]; active: number | null; lineups: Lineup[]; href: (week: number) => string }) {
+// Picks one of the weeks with a saved lineup, newest first; a week with a game on shows a pulsing
+// dot. Choosing one moves to that week's address, so the back button steps back through them.
+function WeekSelect({ weeks, active, lineups, href }: { weeks: number[]; active: number | null; lineups: Lineup[]; href: (week: number) => string }) {
+  const router = useRouter();
+  const live = (w: number) => lineups.some((l) => l.week === w && l.live);
+  const label = (w: number) => (
+    <>
+      {live(w) && <span className="size-1.5 shrink-0 animate-pulse-soft rounded-full bg-primary" />}
+      Week {w}
+    </>
+  );
   return (
-    <nav aria-label="Weeks" className="-mx-1 flex min-w-0 gap-1 overflow-x-auto px-1">
-      {weeks.map((w) => {
-        const live = lineups.some((l) => l.week === w && l.live);
-        return (
-          <Button
-            key={w}
-            size="sm"
-            variant={w === active ? "default" : "ghost"}
-            className={cn("shrink-0 tabular-nums", w !== active && "text-muted-foreground")}
-            aria-current={w === active ? "page" : undefined}
-            nativeButton={false}
-            render={<Link href={href(w)} scroll={false} />}
-          >
-            {live && <span className="size-1.5 animate-pulse-soft rounded-full bg-current" />}
-            Wk {w}
-          </Button>
-        );
-      })}
-    </nav>
+    <Select<number> value={active} onValueChange={(w) => w !== null && router.push(href(w), { scroll: false })}>
+      <SelectTrigger aria-label="Week" className="h-9 min-w-32 tabular-nums">
+        <SelectValue>{(w: number | null) => (w === null ? "Week" : label(w))}</SelectValue>
+      </SelectTrigger>
+      <SelectContent>
+        {weeks.toReversed().map((w) => (
+          <SelectItem key={w} value={w} className="tabular-nums">
+            {label(w)}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
   );
 }
 
