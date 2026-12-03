@@ -33,6 +33,7 @@
   --color-ring: var(--ring);
   --color-hit: var(--hit);
   --color-miss: var(--miss);
+  --color-under: var(--under);
   --color-track: var(--track);
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
@@ -133,6 +134,8 @@
   --track: #e8e8ed;
   --hit: #248a3d;
   --miss: #d70015;
+  /* A live under that's still under its line. */
+  --under: #c93400;
   --sidebar: #fafafc;
   --sidebar-foreground: #1d1d1f;
   --sidebar-primary: #0066cc;
@@ -171,6 +174,7 @@
   --track: #3a3a3c;
   --hit: #30d158;
   --miss: #ff453a;
+  --under: #ff9f0a;
   /* The side panel takes over the true black the top nav bar used to carry. */
   --sidebar: #000000;
   --sidebar-foreground: #ffffff;

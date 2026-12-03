@@ -996,12 +996,14 @@ function LegMark({ status, className: size = "size-5" }: { status: LegStatus; cl
 
 // A live leg's mark as a ring that fills on the way to the line: full at the line, the same scale
 // as the bar's marker. An each-quarter leg fills a quarter at a time as each one hits. Past the
-// line it turns the colour the bar does, green for an over and red for an under.
+// line it turns the colour the bar does, green for an over and red for an under. Short of the line
+// an under fills orange, since its ring filling up is a warning rather than good news.
 function LegRing({ leg, className: size = "size-5" }: { leg: BoardLeg; className?: string }) {
   const hits = leg.quarters?.filter((q) => q.status === "hit").length;
   const fraction = hits !== undefined ? hits / 4 : Math.max(0, Math.min(1, leg.value / (leg.line || 1)));
   const past = !leg.quarters && leg.value > leg.line;
-  const stroke = past ? (leg.direction === "over" ? "stroke-hit" : "stroke-miss") : "stroke-primary";
+  const under = leg.direction === "under";
+  const stroke = past ? (under ? "stroke-miss" : "stroke-hit") : under ? "stroke-under" : "stroke-primary";
   const label = leg.quarters
     ? `In progress, ${hits} of 4 quarters hit`
     : `In progress, ${leg.value} of ${leg.line} ${lowerFirst(leg.statLabel)}`;
