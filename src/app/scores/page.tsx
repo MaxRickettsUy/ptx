@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { Scores } from "@/components/scores";
 
-export const metadata: Metadata = { title: "Scores · ptx" };
+export const metadata: Metadata = { title: "Scores" };
 
 export default function ScoresPage() {
   return (

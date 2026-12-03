@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { Lineups } from "@/components/lineups";
 
-export const metadata: Metadata = { title: "Lineups · ptx" };
+export const metadata: Metadata = { title: "Lineups" };
 
 export default function LineupsPage() {
   return (
