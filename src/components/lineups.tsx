@@ -8,6 +8,7 @@ import { PanelHeader, SectionNav } from "@/components/section-nav";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { PlayerLink } from "@/components/player-link";
 import {
   Sidebar,
   SidebarContent,
@@ -359,7 +360,7 @@ function PlayerRow({ player }: { player: LineupPlayer }) {
       </Avatar>
       <div className="min-w-0 flex-1">
         <p className="truncate type-caption font-semibold">
-          {player.name}{" "}
+          <PlayerLink href={player.espnUrl}>{player.name}</PlayerLink>{" "}
           <span className="font-normal text-muted-foreground">{[player.position === "DST" ? null : player.position, player.team].filter(Boolean).join(" · ")}</span>
         </p>
         <p className="truncate type-fine text-muted-foreground">

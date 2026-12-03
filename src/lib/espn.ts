@@ -112,6 +112,12 @@ export function espnTeamLogoUrl(abbr: string, sport: Sport, size = 128): string 
 }
 
 /** Square headshot from ESPN's image CDN, or null for ids that aren't real ESPN athletes. */
+/** The player's page on espn.com, or null for an id that isn't ESPN's (the simulated game's players). */
+export function playerUrl(athleteId: string, sport: Sport): string | null {
+  if (!/^\d+$/.test(athleteId)) return null;
+  return `https://www.espn.com/${sport}/player/_/id/${athleteId}`;
+}
+
 export function headshotUrl(athleteId: string, sport: Sport, size = 96): string | null {
   if (!/^\d+$/.test(athleteId)) return null;
   return `https://a.espncdn.com/combiner/i?img=/i/headshots/${sport}/players/full/${athleteId}.png&w=${size}&h=${size}&scale=crop`;

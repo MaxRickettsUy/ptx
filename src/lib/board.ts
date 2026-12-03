@@ -8,6 +8,7 @@ import {
   getQuarterStats,
   getScoreboard,
   headshotUrl,
+  playerUrl,
   type FirstTouchdown,
   type Game,
   type GameStats,
@@ -22,6 +23,8 @@ export type BoardLeg = {
   id: string;
   playerName: string;
   headshot: string | null;
+  /** The player's ESPN page; null when there's no ESPN player to link to. */
+  espnUrl: string | null;
   team: string | null;
   /** Null for the simulated game's made-up teams. */
   teamLogo: string | null;
@@ -175,6 +178,7 @@ export async function getBoard(): Promise<Board> {
         id: leg.id,
         playerName: leg.player_name,
         headshot: headshotUrl(leg.athlete_id, leg.sport),
+        espnUrl: playerUrl(leg.athlete_id, leg.sport),
         team: leg.team_abbr,
         teamLogo: leg.team_abbr && !isDemoEvent(leg.event_id) ? teamLogoPath(leg.team_abbr, leg.sport) : null,
         position: leg.player_position,

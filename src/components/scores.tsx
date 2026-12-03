@@ -7,6 +7,7 @@ import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { PageHeader, PanelHeader, SectionNav } from "@/components/section-nav";
 import { Badge } from "@/components/ui/badge";
+import { PlayerLink } from "@/components/player-link";
 import {
   Sidebar,
   SidebarContent,
@@ -339,7 +340,9 @@ function Predictions({ id, title, predictions }: { id: string; title: string; pr
                 className="size-10 shrink-0 rounded-full bg-secondary object-cover"
               />
               <span className="grid min-w-0 flex-1 gap-0.5">
-                <span className="truncate type-caption font-semibold">{p.name}</span>
+                <PlayerLink href={p.espnUrl} className="truncate type-caption font-semibold">
+                  {p.name}
+                </PlayerLink>
                 <span className="flex items-center gap-1.5 type-fine text-muted-foreground">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
@@ -421,7 +424,9 @@ function MultiTdScorers({ scorers, problem }: { scorers: MultiTdScorer[]; proble
                 className="size-10 shrink-0 rounded-full bg-secondary object-cover"
               />
               <span className="grid min-w-0 flex-1 gap-0.5">
-                <span className="truncate type-caption font-semibold">{p.name}</span>
+                <PlayerLink href={p.espnUrl} className="truncate type-caption font-semibold">
+                  {p.name}
+                </PlayerLink>
                 <span className="flex items-center gap-1.5 type-fine text-muted-foreground">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
@@ -486,7 +491,9 @@ function FirstTdLine({ game, scorer }: { game: ScoreGame; scorer: FirstTdScorer 
             />
           )}
           <span className="min-w-0 truncate" title={[scorer.name, scorer.how].filter(Boolean).join(" ")}>
-            <span className="font-semibold">{scorer.name}</span>
+            <PlayerLink href={scorer.espnUrl} className="font-semibold">
+              {scorer.name}
+            </PlayerLink>
             {scorer.how && <span className="text-muted-foreground"> · {scorer.how}</span>}
           </span>
           {scorer.quarter !== null && (

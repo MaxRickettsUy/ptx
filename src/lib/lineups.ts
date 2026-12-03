@@ -2,7 +2,7 @@
 // server-only; like db.ts, never import it into a client component.
 
 import { listLeagues, listLineups, settleLineup, settleLineupPlayer, type LineupPlayerRow } from "./db";
-import { getGameStats, getScoreboard, headshotUrl, type Game, type GameStats } from "./espn";
+import { getGameStats, getScoreboard, headshotUrl, playerUrl, type Game, type GameStats } from "./espn";
 import {
   SCORING,
   SLOTS,
@@ -27,6 +27,8 @@ export type LineupPlayer = {
   slotLabel: string;
   name: string;
   headshot: string | null;
+  /** The player's ESPN page; null when there's no ESPN player to link to. */
+  espnUrl: string | null;
   team: string;
   teamLogo: string;
   position: string | null;
@@ -142,6 +144,7 @@ export async function getLineups(): Promise<Lineups> {
         slotLabel: isSlotKey(row.slot) ? SLOTS[row.slot].label : row.slot,
         name: row.player_name,
         headshot: row.athlete_id ? headshotUrl(row.athlete_id, "nfl") : null,
+        espnUrl: row.athlete_id ? playerUrl(row.athlete_id, "nfl") : null,
         team: row.team_abbr,
         teamLogo: `/team-logos/nfl/${row.team_abbr.toLowerCase()}.png`,
         position: row.player_position,

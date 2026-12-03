@@ -28,6 +28,7 @@ import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/componen
 import { Progress } from "@/components/ui/progress";
 import { PanelHeader, SectionNav } from "@/components/section-nav";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { PlayerLink } from "@/components/player-link";
 import {
   Sidebar,
   SidebarContent,
@@ -1077,7 +1078,9 @@ function LegRow({ leg }: { leg: BoardLeg }) {
           {leg.headshot && <AvatarImage src={leg.headshot} alt="" />}
           <AvatarFallback className="font-semibold">{initials(leg.playerName)}</AvatarFallback>
         </Avatar>
-        <p className="min-w-0 flex-1 truncate type-caption font-semibold">{leg.playerName}</p>
+        <p className="min-w-0 flex-1 truncate type-caption font-semibold">
+          <PlayerLink href={leg.espnUrl}>{leg.playerName}</PlayerLink>
+        </p>
         <p className={cn("shrink-0 font-heading type-tagline font-semibold tabular-nums", started ? "text-foreground" : "text-muted-foreground/50")}>
           {started ? headline : "–"}
         </p>

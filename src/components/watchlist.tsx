@@ -5,6 +5,7 @@ import { PageHeader, PanelHeader, SectionNav } from "@/components/section-nav";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Sidebar, SidebarContent, SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
+import { PlayerLink } from "@/components/player-link";
 import { useStoredFlag } from "@/hooks/use-stored-flag";
 import { cn } from "@/lib/utils";
 import type { WatchLine, WatchPlayer, Watchlist as WatchlistData } from "@/lib/watchlist";
@@ -153,7 +154,9 @@ function PlayerCard({ player }: { player: WatchPlayer }) {
           <AvatarFallback className="font-semibold">{initials(player.name)}</AvatarFallback>
         </Avatar>
         <div className="min-w-0 flex-1">
-          <h2 className="truncate type-caption font-semibold">{player.name}</h2>
+          <h2 className="truncate type-caption font-semibold">
+            <PlayerLink href={player.espnUrl}>{player.name}</PlayerLink>
+          </h2>
           <p className="flex items-center gap-1.5 type-fine text-muted-foreground">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={player.teamLogo} alt="" className="size-4 object-contain" />

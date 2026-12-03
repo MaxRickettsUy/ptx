@@ -1,5 +1,5 @@
 import { listPredictions } from "./db";
-import { getFirstTouchdown, getGameStats, headshotUrl, type ScoreGame } from "./espn";
+import { getFirstTouchdown, getGameStats, headshotUrl, playerUrl, type ScoreGame } from "./espn";
 import { isModel, type Model } from "./labels";
 
 const HOUR = 60 * 60 * 1000;
@@ -9,6 +9,8 @@ export type MultiTdScorer = {
   name: string;
   team: string;
   headshot: string | null;
+  /** The player's ESPN page; null when there's no ESPN player to link to. */
+  espnUrl: string | null;
   /** Rushing plus receiving touchdowns, as the touchdowns market counts them. */
   touchdowns: number;
   rushTd: number;
@@ -35,6 +37,7 @@ export async function getMultiTdScorers(games: ScoreGame[]): Promise<{ scorers: 
             name: p.name,
             team: p.team,
             headshot: headshotUrl(athleteId, "nfl"),
+            espnUrl: playerUrl(athleteId, "nfl"),
             touchdowns: p.line.rushTd + p.line.recTd,
             rushTd: p.line.rushTd,
             recTd: p.line.recTd,
@@ -63,6 +66,8 @@ export type Prediction = {
   name: string;
   team: string;
   headshot: string | null;
+  /** The player's ESPN page; null when there's no ESPN player to link to. */
+  espnUrl: string | null;
   game: string;
   probability: number;
   note: string | null;
@@ -123,6 +128,7 @@ export async function getPredictions(
         name: row.player_name,
         team: row.team_abbr,
         headshot: headshotUrl(row.athlete_id, "nfl"),
+        espnUrl: playerUrl(row.athlete_id, "nfl"),
         game: game.label,
         probability: row.probability,
         note: row.note,
@@ -137,6 +143,8 @@ export async function getPredictions(
 export type FirstTdScorer = {
   athleteId: string | null;
   name: string;
+  /** The scorer's ESPN page; null when the play didn't name an athlete id. */
+  espnUrl: string | null;
   team: string | null;
   /** How he scored, e.g. "3 Yd Rush" or "9 Yd pass from Bryce Young", without the extra point. */
   how: string;
@@ -163,7 +171,7 @@ export async function getFirstTdScorers(games: ScoreGame[]): Promise<Record<stri
           const player = td.athleteId ? stats?.players[td.athleteId] : undefined;
           const name = player?.name ?? /^(.+?)\s+\d+\s+Yd/i.exec(text)?.[1] ?? text;
           const how = text.startsWith(name) ? text.slice(name.length).trim() : "";
-          return [game.id, { athleteId: td.athleteId, name, team: player?.team ?? td.team, how, quarter: td.quarter, clock: td.clock }] as const;
+          return [game.id, { athleteId: td.athleteId, name, espnUrl: td.athleteId ? playerUrl(td.athleteId, "nfl") : null, team: player?.team ?? td.team, how, quarter: td.quarter, clock: td.clock }] as const;
         } catch {
           return null;
         }

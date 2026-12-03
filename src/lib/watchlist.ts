@@ -1,7 +1,7 @@
 import "server-only";
 
 import { listWatchlist } from "./db";
-import { getGameStats, getInjuries, getNbaRecentGames, getScoreboard, headshotUrl, type Game, type RecentGame } from "./espn";
+import { getGameStats, getInjuries, getNbaRecentGames, getScoreboard, headshotUrl, playerUrl, type Game, type RecentGame } from "./espn";
 import type { GameState } from "./grade";
 import type { PlayerLine } from "./stats";
 
@@ -27,6 +27,8 @@ export type WatchPlayer = {
   team: string;
   teamLogo: string;
   headshot: string | null;
+  /** The player's ESPN page; null when there's no ESPN player to link to. */
+  espnUrl: string | null;
   notes: string | null;
   /** Today's game, or null when the team has none. */
   game: WatchGame | null;
@@ -124,6 +126,7 @@ export async function getWatchlist(): Promise<Watchlist> {
         team: row.team_abbr,
         teamLogo: `/team-logos/nba/${row.team_abbr.toLowerCase()}.png`,
         headshot: headshotUrl(row.athlete_id, "nba"),
+        espnUrl: playerUrl(row.athlete_id, "nba"),
         notes: row.notes,
         game: game && toWatchGame(game, row.team_abbr),
         line: line ? pick(line) : null,
