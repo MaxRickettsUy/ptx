@@ -25,6 +25,7 @@ import {
 import { useStoredFlag } from "@/hooks/use-stored-flag";
 import type { ScoreGame, WeekScores } from "@/lib/espn";
 import type { FirstTdScorer, MultiTdScorer, Prediction } from "@/lib/scorers";
+import type { TotalPick } from "@/lib/totals";
 import { cn } from "@/lib/utils";
 
 const LIVE_POLL_MS = 15_000;
@@ -38,6 +39,8 @@ type ScoresData = WeekScores & {
   predictions?: Prediction[];
   /** Each started game's first touchdown by event id; null when there hasn't been one. */
   firstTd?: Record<string, FirstTdScorer | null>;
+  /** The model's over/under pick for each game that has one, by event id. */
+  totalPicks?: Record<string, TotalPick>;
 };
 
 type Sort = "kickoff" | "most" | "fewest";
@@ -141,7 +144,8 @@ export function Scores() {
 
             {shown && shown.games.length > 0 && (
               <>
-                <GameGrid games={sortGames(shown.games, sort)} firstTd={shown.firstTd ?? {}} />
+                <GameGrid games={sortGames(shown.games, sort)} firstTd={shown.firstTd ?? {}} picks={shown.totalPicks ?? {}} />
+                <TotalPicksRecord picks={Object.values(shown.totalPicks ?? {})} />
               </>
             )}
 
@@ -283,13 +287,21 @@ function SortBar({ sort, sortHref }: { sort: Sort; sortHref: (sort: Sort) => str
 }
 
 // A full week is sixteen games, so four across makes a 4×4 grid; byes leave the last row short.
-function GameGrid({ games, firstTd }: { games: ScoreGame[]; firstTd: Record<string, FirstTdScorer | null> }) {
+function GameGrid({
+  games,
+  firstTd,
+  picks,
+}: {
+  games: ScoreGame[];
+  firstTd: Record<string, FirstTdScorer | null>;
+  picks: Record<string, TotalPick>;
+}) {
   return (
     <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
       {games.map((game) => (
         // min-w-0 lets long first-TD text truncate instead of widening the column.
         <li key={game.id} className="min-w-0">
-          <GameCard game={game} firstTd={firstTd[game.id]} />
+          <GameCard game={game} firstTd={firstTd[game.id]} pick={picks[game.id]} />
         </li>
       ))}
     </ul>
@@ -491,7 +503,51 @@ function FirstTdLine({ game, scorer }: { game: ScoreGame; scorer: FirstTdScorer 
   );
 }
 
-function GameCard({ game, firstTd }: { game: ScoreGame; firstTd?: FirstTdScorer | null }) {
+// How the week's over/under picks are doing once any has been decided, under the grid.
+function TotalPicksRecord({ picks }: { picks: TotalPick[] }) {
+  const decided = picks.filter((p) => p.status === "hit" || p.status === "missed");
+  if (decided.length === 0) return null;
+  const hits = decided.filter((p) => p.status === "hit").length;
+  return (
+    <p className="mt-3 flex items-center gap-1.5 type-caption text-muted-foreground">
+      <SiClaude aria-hidden className="size-3.5 text-[#D97757]" />
+      Claude&apos;s over/under picks: <span className="text-foreground tabular-nums">{hits} of {decided.length}</span> right
+    </p>
+  );
+}
+
+const PICK_MARK: Record<TotalPick["status"], { Icon: typeof Circle; label: string; className: string }> = {
+  pending: { Icon: Circle, label: "Pending", className: "text-muted-foreground opacity-60" },
+  live: { Icon: Circle, label: "In progress", className: "text-primary" },
+  hit: { Icon: CircleCheck, label: "Hit", className: "text-hit" },
+  missed: { Icon: CircleX, label: "Missed", className: "text-miss" },
+  push: { Icon: Circle, label: "Push", className: "text-muted-foreground" },
+};
+
+// The model's over/under pick for the game: which side, against what line, how sure, and once the
+// game starts whether it has come in. The reasoning shows on hover.
+function TotalPickLine({ pick }: { pick: TotalPick }) {
+  const mark = PICK_MARK[pick.status];
+  return (
+    <div className="flex items-center gap-1.5 border-t pt-2 type-fine" title={pick.note ?? undefined}>
+      {pick.model === "claude" ? (
+        <SiClaude role="img" aria-label="Claude's pick" className="size-3.5 shrink-0 text-[#D97757]" />
+      ) : (
+        <span className="shrink-0 text-muted-foreground">Pick</span>
+      )}
+      <span className="min-w-0 truncate">
+        <span className="font-semibold capitalize">{pick.pick}</span> <span className="tabular-nums">{pick.line}</span>
+        <span className="text-muted-foreground tabular-nums"> · {Math.round(pick.probability * 100)}%</span>
+      </span>
+      <span className={cn("ml-auto flex shrink-0 items-center gap-1", mark.className)}>
+        {pick.status === "push" && "Push"}
+        <mark.Icon role="img" aria-label={mark.label} className="size-3.5" />
+      </span>
+    </div>
+  );
+}
+
+function GameCard({ game, firstTd, pick }: { game: ScoreGame; firstTd?: FirstTdScorer | null; pick?: TotalPick }) {
   const started = game.state !== "pre";
   const final = game.state === "post";
   const kickoff = new Date(game.date).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" });
@@ -523,6 +579,7 @@ function GameCard({ game, firstTd }: { game: ScoreGame; firstTd?: FirstTdScorer 
       {row(game.away, game.home)}
       {row(game.home, game.away)}
       <FirstTdLine game={game} scorer={firstTd} />
+      {pick && <TotalPickLine pick={pick} />}
       <div className="flex items-center justify-between gap-3 border-t pt-2 type-fine tabular-nums">
         <span className={cn("leading-none", game.state === "in" ? "text-primary" : "text-muted-foreground")}>
           {started ? game.detail : kickoff}

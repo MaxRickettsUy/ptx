@@ -397,6 +397,27 @@ export async function listPredictions(eventIds: string[]): Promise<PredictionRow
   return (data as PredictionRow[]).map((row) => ({ ...row, probability: Number(row.probability) }));
 }
 
+export type TotalPredictionRow = {
+  id: string;
+  event_id: string;
+  pick: Direction;
+  line: number;
+  probability: number;
+  note: string | null;
+  model: string;
+};
+
+/** Over/under picks for these games. */
+export async function listTotalPredictions(eventIds: string[]): Promise<TotalPredictionRow[]> {
+  if (eventIds.length === 0) return [];
+  const { data, error } = await db()
+    .from("total_predictions")
+    .select("id, event_id, pick, line, probability, note, model")
+    .in("event_id", eventIds);
+  if (error) throw new Error(error.message);
+  return (data as TotalPredictionRow[]).map((row) => ({ ...row, line: Number(row.line), probability: Number(row.probability) }));
+}
+
 export async function listWatchlist(sport?: Sport): Promise<WatchlistRow[]> {
   let query = db().from("watchlist").select("*").order("created_at", { ascending: true });
   if (sport) query = query.eq("sport", sport);

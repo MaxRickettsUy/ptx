@@ -367,6 +367,42 @@ export type Database = {
         }
         Relationships: []
       }
+      total_predictions: {
+        Row: {
+          created_at: string
+          event_id: string
+          id: string
+          line: number
+          model: string
+          note: string | null
+          pick: string
+          probability: number
+          sport: string
+        }
+        Insert: {
+          created_at?: string
+          event_id: string
+          id?: string
+          line: number
+          model: string
+          note?: string | null
+          pick: string
+          probability: number
+          sport: string
+        }
+        Update: {
+          created_at?: string
+          event_id?: string
+          id?: string
+          line?: number
+          model?: string
+          note?: string | null
+          pick?: string
+          probability?: number
+          sport?: string
+        }
+        Relationships: []
+      }
       watchlist: {
         Row: {
           athlete_id: string
