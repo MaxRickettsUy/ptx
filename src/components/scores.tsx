@@ -464,7 +464,7 @@ function OverUnderBadge({ total, line }: { total: number; line: number }) {
   return <Badge className={cn("h-5 px-2", result.className)}>{result.label}</Badge>;
 }
 
-// The game's first touchdown, between the scores and the footer: who, how and when. Shown once the
+// The game's first touchdown, under the scores: who, how and when. Shown once the
 // game starts; "No TD yet" until someone scores, or "No touchdowns" in a final without one. A game
 // whose plays couldn't be read (undefined) shows nothing.
 function FirstTdLine({ game, scorer }: { game: ScoreGame; scorer: FirstTdScorer | null | undefined }) {
@@ -576,11 +576,8 @@ function GameCard({ game, firstTd, pick }: { game: ScoreGame; firstTd?: FirstTdS
       aria-label={`${game.away.abbr} at ${game.home.abbr}`}
       className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2 rounded-xl border bg-card px-4 py-3 type-caption"
     >
-      {row(game.away, game.home)}
-      {row(game.home, game.away)}
-      <FirstTdLine game={game} scorer={firstTd} />
-      {pick && <TotalPickLine pick={pick} />}
-      <div className="flex items-center justify-between gap-3 border-t pt-2 type-fine tabular-nums">
+      {/* Kickoff or the game clock, and the line, lead the card. */}
+      <div className="flex items-center justify-between gap-3 border-b pb-2 type-fine tabular-nums">
         <span className={cn("leading-none", game.state === "in" ? "text-primary" : "text-muted-foreground")}>
           {started ? game.detail : kickoff}
         </span>
@@ -598,6 +595,10 @@ function GameCard({ game, firstTd, pick }: { game: ScoreGame; firstTd?: FirstTdS
           {final && game.overUnder !== null && <OverUnderBadge total={game.total} line={game.overUnder} />}
         </span>
       </div>
+      {row(game.away, game.home)}
+      {row(game.home, game.away)}
+      <FirstTdLine game={game} scorer={firstTd} />
+      {pick && <TotalPickLine pick={pick} />}
     </article>
   );
 }
