@@ -537,9 +537,14 @@ function SlipPreview({ parlay, selected, onSelect }: { parlay: BoardParlay; sele
         </span>
       </span>
       <span className="flex flex-wrap gap-1">
-        {parlay.legs.map((leg) => (
-          <LegMark key={leg.id} status={leg.status} className="size-4" />
-        ))}
+        {/* In the In progress lane, a leg still being played fills a ring towards its line. */}
+        {parlay.legs.map((leg) =>
+          parlay.status === "live" && leg.status === "live" ? (
+            <LegRing key={leg.id} leg={leg} className="size-4" />
+          ) : (
+            <LegMark key={leg.id} status={leg.status} className="size-4" />
+          ),
+        )}
       </span>
       {(summary || teams.length > 0) && (
         <span className="flex min-w-0 items-center justify-between gap-3">
@@ -987,6 +992,38 @@ function LegMark({ status, className: size = "size-5" }: { status: LegStatus; cl
   if (status === "lost") return <CircleX role="img" aria-label="Missed" className={cn(className, "text-miss")} />;
   const label = status === "live" ? "In progress" : status === "push" ? "Push" : "Pending";
   return <Circle role="img" aria-label={label} className={cn(className, "text-muted-foreground/60")} />;
+}
+
+// A live leg's mark as a ring that fills on the way to the line: full at the line, the same scale
+// as the bar's marker. An each-quarter leg fills a quarter at a time as each one hits. Past the
+// line it turns the colour the bar does, green for an over and red for an under.
+function LegRing({ leg, className: size = "size-5" }: { leg: BoardLeg; className?: string }) {
+  const hits = leg.quarters?.filter((q) => q.status === "hit").length;
+  const fraction = hits !== undefined ? hits / 4 : Math.max(0, Math.min(1, leg.value / (leg.line || 1)));
+  const past = !leg.quarters && leg.value > leg.line;
+  const stroke = past ? (leg.direction === "over" ? "stroke-hit" : "stroke-miss") : "stroke-primary";
+  const label = leg.quarters
+    ? `In progress, ${hits} of 4 quarters hit`
+    : `In progress, ${leg.value} of ${leg.line} ${lowerFirst(leg.statLabel)}`;
+
+  return (
+    <svg role="img" aria-label={label} viewBox="0 0 24 24" className={cn("shrink-0 -rotate-90", size)}>
+      <circle cx="12" cy="12" r="9.5" fill="none" strokeWidth="3" className="stroke-track" />
+      <circle
+        cx="12"
+        cy="12"
+        r="9.5"
+        fill="none"
+        strokeWidth="3"
+        strokeLinecap="round"
+        pathLength={100}
+        strokeDasharray="100"
+        strokeDashoffset={100 - fraction * 100}
+        // A round cap on an empty arc still draws a dot, so nothing is drawn until there's progress.
+        className={cn("transition-[stroke-dashoffset] duration-700", stroke, fraction === 0 && "opacity-0")}
+      />
+    </svg>
+  );
 }
 
 function initials(name: string): string {
