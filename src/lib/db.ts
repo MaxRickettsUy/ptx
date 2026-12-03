@@ -1,6 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
 import type { Database, Json } from "./database.types";
 import type { Direction } from "./grade";
+import type { DefensePosition } from "./defense-ranks";
 import { isModel, type SlipLabels } from "./labels";
 import type { Sport } from "./stats";
 
@@ -403,6 +404,55 @@ export async function saveGameTotals(rows: GameTotalRow[]): Promise<void> {
   const { error } = await db()
     .from("game_totals")
     .upsert(rows.map((row) => ({ ...row, updated_at: new Date().toISOString() })), { onConflict: "event_id" });
+  if (error) throw new Error(error.message);
+}
+
+/** What one defense gave up to one position in one game. */
+export type DefenseAllowedRow = {
+  event_id: string;
+  week: number;
+  defense: string;
+  offense: string;
+  position: DefensePosition;
+  pass_att: number;
+  pass_cmp: number;
+  pass_yds: number;
+  pass_td: number;
+  ints: number;
+  rush_att: number;
+  rush_yds: number;
+  rush_td: number;
+  targets: number;
+  receptions: number;
+  rec_yds: number;
+  rec_td: number;
+};
+
+/** The stored rows for these games. A season runs past PostgREST's 1,000-row page, so this reads page by page. */
+export async function listDefenseAllowed(eventIds: string[]): Promise<DefenseAllowedRow[]> {
+  if (eventIds.length === 0) return [];
+  const PAGE = 1000;
+  const rows: DefenseAllowedRow[] = [];
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await db()
+      .from("defense_allowed")
+      .select(
+        "event_id, week, defense, offense, position, pass_att, pass_cmp, pass_yds, pass_td, ints, rush_att, rush_yds, rush_td, targets, receptions, rec_yds, rec_td",
+      )
+      .in("event_id", eventIds)
+      .order("event_id")
+      .order("defense")
+      .order("position")
+      .range(from, from + PAGE - 1);
+    if (error) throw new Error(error.message);
+    rows.push(...((data ?? []) as DefenseAllowedRow[]));
+    if (!data || data.length < PAGE) return rows;
+  }
+}
+
+export async function saveDefenseAllowed(rows: DefenseAllowedRow[]): Promise<void> {
+  if (rows.length === 0) return;
+  const { error } = await db().from("defense_allowed").upsert(rows, { onConflict: "event_id,defense,position" });
   if (error) throw new Error(error.message);
 }
 

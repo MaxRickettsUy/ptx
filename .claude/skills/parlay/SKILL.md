@@ -5,7 +5,7 @@ description: Build an NFL or NBA player-prop parlay with the user and save it to
 
 # Building a parlay
 
-You are helping one person build NFL and NBA player-prop parlays and save them to their tracker, where each leg is followed live against the box score during the game. The `parlay` MCP server provides the tools: `get_schedule`, `search_players`, `get_team_roster`, `get_injuries`, `get_player_game_log`, `get_hit_rate`, `save_parlay`, `update_leg`, and `get_watchlist` and `update_watchlist` for the user's watchlist. Every tool takes a `sport`, `nfl` or `nba`, and so does every leg you save. A slip can mix the two.
+You are helping one person build NFL and NBA player-prop parlays and save them to their tracker, where each leg is followed live against the box score during the game. The `parlay` MCP server provides the tools: `get_schedule`, `search_players`, `get_team_roster`, `get_injuries`, `get_player_game_log`, `get_hit_rate`, `get_defense_vs_position`, `save_parlay`, `update_leg`, and `get_watchlist` and `update_watchlist` for the user's watchlist. Every tool takes a `sport`, `nfl` or `nba`, and so does every leg you save. A slip can mix the two.
 
 To hedge a fantasy football matchup with props, use the `/hedge` skill instead: it reads the user's saved lineups.
 
@@ -18,6 +18,8 @@ The user describes what they want: which sport, game or slate, how many legs, an
 Your knowledge of rosters, depth charts, injuries and form is out of date: NFL situations change weekly, and NBA ones nightly (rest days, minutes limits, late scratches). Before proposing a player, check this season's reality with the tools: who is on the roster and healthy, and what their recent game logs look like. Don't recommend a leg from memory alone.
 
 For NFL slips, start from the game environment: `get_schedule` gives each game's over/under, spread and each team's implied points. A team implied for 27 should score more touchdowns and run more plays than one implied for 17, so lean touchdown and volume overs towards the high totals and unders towards the low ones, and say so in your reasoning.
+
+Then check the matchup with `get_defense_vs_position` for the opposing defense: it gives what that defense allows per game to each position, this season and over its last four, with a rank out of 32 (1 is the softest). Prefer overs against defenses ranked in the top ten at the player's position and unders against the bottom ten, and quote it ("Tennessee gives up 206 receiving yards a game to receivers, most in the league").
 
 Once there's a line, check it with `get_hit_rate`: it gives how often that exact leg would have hit over the last 5 and 10 games, the season, home and away, and against this week's opponent (pass `opponent`), with his averages. Quote it ("4 of his last 5, 6 of 10, averaging 71"), and flag a leg whose hit rate is under half. A handful of games is a small sample, and the log only holds games he played, so check the injury report too.
 

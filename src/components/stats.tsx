@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { DefenseTable } from "@/components/defense-table";
 import { PageHeader, PanelHeader, SectionNav } from "@/components/section-nav";
 import { Sidebar, SidebarContent, SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { useStoredFlag } from "@/hooks/use-stored-flag";
@@ -134,6 +135,7 @@ export function Stats() {
               <>
                 <Leaders data={data} />
                 <TeamTable teams={data.teams} />
+                <DefenseTable />
               </>
             )}
           </div>

@@ -39,6 +39,8 @@ import {
 import { SCORING, SCORING_KEYS, SLOT_KEYS, SLOTS, canFill } from "../src/lib/fantasy";
 import { getLineups, type LineupPlayer, type LineupSide } from "../src/lib/lineups";
 import { withTotals } from "../src/lib/totals";
+import { getDefenseReport } from "../src/lib/defense";
+import { DEFENSE_POSITIONS, RANKED_BY, type DefensePosition, type DefenseVsPosition } from "../src/lib/defense-ranks";
 import { getHitRate } from "../src/lib/hit-rate";
 import { MODELS, type Model } from "../src/lib/labels";
 import { impliedPoints } from "../src/lib/odds";
@@ -203,6 +205,45 @@ server.registerTool(
   },
   ({ sport, athlete_id, stat, direction, line, opponent, season }) =>
     respond(() => getHitRate({ sport, athleteId: athlete_id, stat, direction, line, opponent, season })),
+);
+
+server.registerTool(
+  "get_defense_vs_position",
+  {
+    description:
+      "What NFL defenses give up to opposing quarterbacks, running backs, wide receivers and tight ends, per game, this season and over each defense's last four games, with a rank among all 32 (1 gives up the most: the softest matchup for an over). Pass team for one defense's numbers against every position, the way to judge a matchup for a leg; pass position for every defense ranked at that position; pass both for one. Ranks go by passing yards for QBs, rush plus receiving yards for RBs and receiving yards for WRs and TEs.",
+    inputSchema: {
+      team: z.string().optional().describe("The defense, as an abbreviation such as DAL"),
+      position: z.enum(DEFENSE_POSITIONS as [DefensePosition, ...DefensePosition[]]).optional(),
+    },
+  },
+  ({ team, position }) =>
+    respond(async () => {
+      if (!team && !position) return { problems: ["Pass a team, a position, or both."] };
+      const report = await getDefenseReport();
+      const positions = position ? [position] : DEFENSE_POSITIONS;
+      const view = (d: DefenseVsPosition) => ({
+        defense: d.abbr,
+        name: d.name,
+        games: d.positions.QB.season.games,
+        ...Object.fromEntries(
+          positions.map((p) => {
+            const { season, last4 } = d.positions[p];
+            return [p, { rank: season.rank, per_game: season.perGame, last4_rank: last4.rank, last4_per_game: last4.perGame }];
+          }),
+        ),
+      });
+      const ranked_by = Object.fromEntries(positions.map((p) => [p, RANKED_BY[p].label]));
+      const problems = report.problems.length ? { problems: report.problems } : {};
+
+      if (team) {
+        const d = report.defenses.find((x) => x.abbr === team.toUpperCase());
+        if (!d) return { problems: [`No defense "${team}". Use an abbreviation such as ${report.defenses.slice(0, 4).map((x) => x.abbr).join(", ")}.`] };
+        return { through_week: report.throughWeek, ranked_by, ...view(d), ...problems };
+      }
+      const defenses = [...report.defenses].sort((a, b) => a.positions[position!].season.rank - b.positions[position!].season.rank);
+      return { through_week: report.throughWeek, ranked_by, defenses: defenses.map(view), ...problems };
+    }),
 );
 
 server.registerTool(

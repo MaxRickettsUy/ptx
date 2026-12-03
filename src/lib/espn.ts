@@ -262,6 +262,7 @@ const NFL_BOX_FIELDS: Record<string, BoxFields> = {
     receptions: (line, raw) => void (line.rec = num(raw)),
     receivingYards: (line, raw) => void (line.recYds = num(raw)),
     receivingTouchdowns: (line, raw) => void (line.recTd = num(raw)),
+    receivingTargets: (line, raw) => void (line.targets = num(raw)),
   },
   fumbles: {
     fumblesLost: (line, raw) => void (line.fumLost = num(raw)),
@@ -568,6 +569,34 @@ export async function getRoster(team: string, sport: Sport) {
         })),
     );
   return { team: resolved.abbr, players };
+}
+
+/**
+ * Every NFL player on a roster (practice squads and injured reserve included) mapped to his position
+ * abbreviation, e.g. "WR". Box scores don't carry positions, so this is how a stat line gets one.
+ * Rosters are refetched every six hours.
+ */
+export async function getNflPositions(): Promise<Map<string, string>> {
+  return cached("positions:nfl", 6 * 60 * MINUTE, async () => {
+    const teams = await getTeams("nfl");
+    const rosters = await Promise.all(
+      teams.map((t) => cached(`roster:nfl:${t.id}`, 10 * MINUTE, () => getJson(`${site("nfl")}/teams/${t.id}/roster`))),
+    );
+    const positions = new Map<string, string>();
+    for (const roster of rosters) {
+      for (const group of roster.athletes ?? []) {
+        for (const p of group.items ?? []) if (p.position?.abbreviation) positions.set(String(p.id), p.position.abbreviation);
+      }
+    }
+    return positions;
+  });
+}
+
+/** One NFL player's position, for someone no longer on any roster. Null when ESPN doesn't say. */
+export async function getAthletePosition(athleteId: string): Promise<string | null> {
+  if (!/^\d+$/.test(athleteId)) return null;
+  const data = await cached(`athlete:nfl:${athleteId}`, 24 * 60 * MINUTE, () => getJson(`${CORE}/athletes/${athleteId}`));
+  return data.position?.abbreviation ?? null;
 }
 
 export async function getInjuries(team: string, sport: Sport) {

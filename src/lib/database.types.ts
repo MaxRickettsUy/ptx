@@ -34,6 +34,69 @@ export type Database = {
   }
   public: {
     Tables: {
+      defense_allowed: {
+        Row: {
+          created_at: string
+          defense: string
+          event_id: string
+          ints: number
+          offense: string
+          pass_att: number
+          pass_cmp: number
+          pass_td: number
+          pass_yds: number
+          position: string
+          rec_td: number
+          rec_yds: number
+          receptions: number
+          rush_att: number
+          rush_td: number
+          rush_yds: number
+          targets: number
+          week: number
+        }
+        Insert: {
+          created_at?: string
+          defense: string
+          event_id: string
+          ints?: number
+          offense: string
+          pass_att?: number
+          pass_cmp?: number
+          pass_td?: number
+          pass_yds?: number
+          position: string
+          rec_td?: number
+          rec_yds?: number
+          receptions?: number
+          rush_att?: number
+          rush_td?: number
+          rush_yds?: number
+          targets?: number
+          week: number
+        }
+        Update: {
+          created_at?: string
+          defense?: string
+          event_id?: string
+          ints?: number
+          offense?: string
+          pass_att?: number
+          pass_cmp?: number
+          pass_td?: number
+          pass_yds?: number
+          position?: string
+          rec_td?: number
+          rec_yds?: number
+          receptions?: number
+          rush_att?: number
+          rush_td?: number
+          rush_yds?: number
+          targets?: number
+          week?: number
+        }
+        Relationships: []
+      }
       game_totals: {
         Row: {
           closed: boolean

@@ -36,8 +36,8 @@ function result(game: ScoreGame): GameResult {
   };
 }
 
-/** Season-to-date totals for every team, from each regular-season week's final scores. */
-export async function getSeasonStats(): Promise<SeasonStats> {
+/** Every final regular-season game so far, and the week the season runs through. */
+export async function getSeasonFinals(): Promise<{ through: number; finals: ScoreGame[] }> {
   const current = await getWeekScores();
   const through = current.currentWeek ?? current.weeks;
   // Finished weeks won't change, so they're only refetched hourly; the current one is live.
@@ -45,9 +45,13 @@ export async function getSeasonStats(): Promise<SeasonStats> {
     Array.from({ length: Math.max(0, through - 1) }, (_, i) => getWeekScores(i + 1, HOUR)),
   );
   const weeks = current.currentWeek === null ? [...earlier, await getWeekScores(through, HOUR)] : [...earlier, current];
+  return { through, finals: weeks.flatMap((w) => w.games).filter((g) => g.state === "post") };
+}
 
+/** Season-to-date totals for every team, from each regular-season week's final scores. */
+export async function getSeasonStats(): Promise<SeasonStats> {
+  const { through, finals } = await getSeasonFinals();
   const teams = new Map<string, TeamSeason>();
-  const finals = weeks.flatMap((w) => w.games).filter((g) => g.state === "post");
 
   for (const game of finals) {
     for (const [team, other] of [

@@ -18,6 +18,8 @@ export type PlayerLine = {
   rushAtt: number;
   rushTd: number;
   rec: number;
+  /** Passes thrown his way, caught or not. */
+  targets: number;
   recYds: number;
   recTd: number;
   fumLost: number;
@@ -42,6 +44,7 @@ export const EMPTY_LINE: PlayerLine = {
   rushAtt: 0,
   rushTd: 0,
   rec: 0,
+  targets: 0,
   recYds: 0,
   recTd: 0,
   fumLost: 0,
