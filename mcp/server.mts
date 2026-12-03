@@ -24,10 +24,24 @@ import {
   type NewLineupPlayer,
   type NewWatchlistPlayer,
 } from "../src/lib/db";
-import { getGameLog, getGameStats, getInjuries, getRoster, getScoreboard, getTeams, searchPlayers, type Game } from "../src/lib/espn";
+import {
+  getGameLog,
+  getGameStats,
+  getInjuries,
+  getRoster,
+  getScoreboard,
+  getTeams,
+  getWeekScores,
+  searchPlayers,
+  type Game,
+  type ScoreGame,
+} from "../src/lib/espn";
 import { SCORING, SCORING_KEYS, SLOT_KEYS, SLOTS, canFill } from "../src/lib/fantasy";
 import { getLineups, type LineupPlayer, type LineupSide } from "../src/lib/lineups";
+import { withTotals } from "../src/lib/totals";
+import { getHitRate } from "../src/lib/hit-rate";
 import { MODELS, type Model } from "../src/lib/labels";
+import { impliedPoints } from "../src/lib/odds";
 import { PERIOD_KEYS, SPORTS, STAT_KEYS, STATS, isPeriodKey, isStatKey, statsFor, type PeriodKey, type Sport, type StatKey } from "../src/lib/stats";
 
 // Claude Code writes to the hosted database when .env.production.local exists (the same file
@@ -84,7 +98,7 @@ server.registerTool(
   "get_schedule",
   {
     description:
-      "List games with their event ids, start times and status: an NFL week (defaults to the current week) or an NBA day (defaults to today). Call this first to get the event_id every leg needs.",
+      "List games with their event ids, start times and status: an NFL week (defaults to the current week) or an NBA day (defaults to today). Call this first to get the event_id every leg needs. NFL games also carry the book's lines (DraftKings via ESPN): the over/under, the spread as the favourite gives it, and each team's implied points, which split the total by the spread. Implied points are the best quick guide to which offenses should score, so lean on them for touchdown and volume props.",
     inputSchema: {
       sport: sportInput,
       week: z.number().int().min(1).max(18).optional().describe("NFL only: regular-season week. Omit for the current week."),
@@ -97,9 +111,24 @@ server.registerTool(
   },
   ({ sport, week, date }) =>
     respond(async () => {
-      const board = await getScoreboard(sport, sport === "nfl" ? { week } : { date });
+      if (sport === "nfl") {
+        const scores = await withTotals(await getWeekScores(week));
+        return {
+          week: scores.week,
+          games: scores.games.map((g) => ({
+            event_id: g.id,
+            matchup: g.label,
+            kickoff: g.date,
+            status: g.detail,
+            state: g.state,
+            ...gameLines(g),
+          })),
+          ...(scores.totalsProblem && { problems: [scores.totalsProblem] }),
+        };
+      }
+      const board = await getScoreboard(sport, { date });
       return {
-        ...(sport === "nfl" ? { week: board.week } : { date: board.date }),
+        date: board.date,
         games: board.games.map((g) => ({
           event_id: g.id,
           matchup: g.label,
@@ -138,6 +167,42 @@ server.registerTool(
     inputSchema: { sport: sportInput, team: z.string().describe("Team abbreviation such as KC or DEN, or a team name") },
   },
   ({ sport, team }) => respond(() => getInjuries(team, sport)),
+);
+
+// The book's lines for a game: "KC -1.5" for the spread, and each side's implied points.
+function gameLines(g: ScoreGame) {
+  const { home, away } = g;
+  const spread =
+    g.spread === null ? null : g.spread === 0 ? "Pick'em" : g.spread < 0 ? `${home.abbr} ${g.spread}` : `${away.abbr} -${g.spread}`;
+  const implied = g.overUnder !== null && g.spread !== null ? impliedPoints(g.overUnder, g.spread) : null;
+  return {
+    over_under: g.overUnder,
+    spread,
+    implied_points: implied && { [away.abbr]: implied.away, [home.abbr]: implied.home },
+  };
+}
+
+server.registerTool(
+  "get_hit_rate",
+  {
+    description:
+      "How often a full-game prop would have hit over a player's games: the last 5 and 10, the season, home and away, and against one opponent if you name it, each with his average, plus his last ten values game by game. Use it to check a line the user gives, or to test a leg before proposing it. Only games he played count. Not for first-TD legs or single-quarter props. Pass a season year to look at an earlier season when this one's sample is thin.",
+    inputSchema: {
+      sport: sportInput,
+      athlete_id: z.string().describe("ESPN athlete id, as search_players returns it"),
+      stat: z.enum(STAT_KEYS).describe("The market, as in save_parlay"),
+      direction: z.enum(["over", "under"]),
+      line: z.number().describe("The line, exactly as the user gave it. Record '60+' as 59.5."),
+      opponent: z.string().optional().describe("This game's opponent as an abbreviation, e.g. DAL, for a split against them"),
+      season: z
+        .number()
+        .int()
+        .optional()
+        .describe("Season year. Omit for the current season. ESPN names an NBA season by the year it ends: 2026-27 is 2027."),
+    },
+  },
+  ({ sport, athlete_id, stat, direction, line, opponent, season }) =>
+    respond(() => getHitRate({ sport, athleteId: athlete_id, stat, direction, line, opponent, season })),
 );
 
 server.registerTool(

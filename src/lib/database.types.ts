@@ -41,6 +41,7 @@ export type Database = {
           over_under: number
           provider: string | null
           sport: string
+          spread: number | null
           updated_at: string
         }
         Insert: {
@@ -49,6 +50,7 @@ export type Database = {
           over_under: number
           provider?: string | null
           sport: string
+          spread?: number | null
           updated_at?: string
         }
         Update: {
@@ -57,6 +59,7 @@ export type Database = {
           over_under?: number
           provider?: string | null
           sport?: string
+          spread?: number | null
           updated_at?: string
         }
         Relationships: []

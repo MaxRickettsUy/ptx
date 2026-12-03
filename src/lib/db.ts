@@ -375,14 +375,27 @@ export type WatchlistRow = {
 export type NewWatchlistPlayer = Omit<WatchlistRow, "id" | "created_at">;
 
 /** The user's watchlist, one sport or all, oldest first. */
-export type GameTotalRow = { event_id: string; sport: Sport; over_under: number; provider: string | null; closed: boolean };
+export type GameTotalRow = {
+  event_id: string;
+  sport: Sport;
+  over_under: number;
+  /** The home team's line, negative when it's favoured. */
+  spread: number | null;
+  provider: string | null;
+  closed: boolean;
+};
 
 /** Stored over/unders for these games, by event id. */
 export async function listGameTotals(eventIds: string[]): Promise<Map<string, GameTotalRow>> {
   if (eventIds.length === 0) return new Map();
-  const { data, error } = await db().from("game_totals").select("event_id, sport, over_under, provider, closed").in("event_id", eventIds);
+  const { data, error } = await db().from("game_totals").select("event_id, sport, over_under, spread, provider, closed").in("event_id", eventIds);
   if (error) throw new Error(error.message);
-  return new Map((data as GameTotalRow[]).map((row) => [row.event_id, { ...row, over_under: Number(row.over_under) }]));
+  return new Map(
+    (data as GameTotalRow[]).map((row) => [
+      row.event_id,
+      { ...row, over_under: Number(row.over_under), spread: row.spread === null ? null : Number(row.spread) },
+    ]),
+  );
 }
 
 export async function saveGameTotals(rows: GameTotalRow[]): Promise<void> {

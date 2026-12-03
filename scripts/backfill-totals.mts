@@ -1,6 +1,6 @@
-// Stores the closing over/under for every regular-season game played so far, plus the current
-// line for games yet to start, so the Scores page has a line for past weeks without waiting for
-// someone to open each one. Safe to re-run: games already closed are skipped.
+// Stores the closing over/under and spread for every regular-season game played so far, plus the
+// current lines for games yet to start, so the Scores page has lines for past weeks without waiting
+// for someone to open each one. Safe to re-run: games already closed with a spread are skipped.
 //
 //   pnpm totals:backfill          # the local database (.env.local)
 //   pnpm totals:backfill --prod   # the hosted database (.env.production.local)
@@ -19,16 +19,16 @@ const { withTotals } = await import("../src/lib/totals");
 
 const current = await getWeekScores();
 const through = current.currentWeek ?? current.weeks;
-console.log(`Filling over/unders for weeks 1–${through} in the ${prod ? "hosted" : "local"} database…`);
+console.log(`Filling over/unders and spreads for weeks 1–${through} in the ${prod ? "hosted" : "local"} database…`);
 
 let withLine = 0;
 let games = 0;
 for (let week = 1; week <= through; week++) {
   const scores = await withTotals(await getWeekScores(week));
   if (scores.totalsProblem) throw new Error(`Week ${week}: ${scores.totalsProblem}`);
-  const found = scores.games.filter((g) => g.overUnder !== null).length;
+  const found = scores.games.filter((g) => g.overUnder !== null && g.spread !== null).length;
   withLine += found;
   games += scores.games.length;
-  console.log(`  Week ${week}: ${found} of ${scores.games.length} games have a line`);
+  console.log(`  Week ${week}: ${found} of ${scores.games.length} games have both lines`);
 }
-console.log(`Done: ${withLine} of ${games} games have an over/under.`);
+console.log(`Done: ${withLine} of ${games} games have an over/under and spread.`);

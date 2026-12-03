@@ -26,6 +26,7 @@ import {
 import { useStoredFlag } from "@/hooks/use-stored-flag";
 import type { ScoreGame, WeekScores } from "@/lib/espn";
 import type { FirstTdScorer, MultiTdScorer, Prediction } from "@/lib/scorers";
+import { impliedPoints } from "@/lib/odds";
 import type { TotalPick } from "@/lib/totals";
 import { cn } from "@/lib/utils";
 
@@ -558,8 +559,11 @@ function GameCard({ game, firstTd, pick }: { game: ScoreGame; firstTd?: FirstTdS
   const started = game.state !== "pre";
   const final = game.state === "post";
   const kickoff = new Date(game.date).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" });
+  // Before kickoff each team's score slot shows the points the line implies for it instead.
+  const implied = game.overUnder !== null && game.spread !== null ? impliedPoints(game.overUnder, game.spread) : null;
   const row = (team: ScoreGame["home"], other: ScoreGame["home"]) => {
     const won = final && team.score > other.score;
+    const projected = implied && (team.id === game.home.id ? implied.home : implied.away);
     return (
       <div className={cn("flex items-center gap-2.5", won ? "font-semibold text-hit" : final && "text-muted-foreground")}>
         {/* Small local files, so next/image would add nothing; a missing logo hides itself. */}
@@ -573,7 +577,15 @@ function GameCard({ game, firstTd, pick }: { game: ScoreGame; firstTd?: FirstTdS
           className="size-6 object-contain"
         />
         <span className="flex-1">{team.abbr}</span>
-        <span className="type-tagline tabular-nums">{started ? team.score : ""}</span>
+        {started ? (
+          <span className="type-tagline tabular-nums">{team.score}</span>
+        ) : (
+          projected !== null && (
+            <span className="type-caption text-muted-foreground tabular-nums" title={`${team.abbr} implied points, from the over/under and spread`}>
+              {projected.toLocaleString(undefined, { maximumFractionDigits: 1 })}
+            </span>
+          )
+        )}
       </div>
     );
   };

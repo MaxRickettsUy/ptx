@@ -1,12 +1,13 @@
 import { listGameTotals, listTotalPredictions, saveGameTotals, type GameTotalRow } from "./db";
-import { getClosingTotal, type ScoreGame, type WeekScores } from "./espn";
+import { getClosingLine, type ScoreGame, type WeekScores } from "./espn";
 import type { Direction } from "./grade";
 import { isModel, type Model } from "./labels";
 
 /**
- * Gives every game in the week its over/under, storing lines as it goes (like the board, this
- * writes on read). Before kickoff the stored line follows the scoreboard's current one; from
- * kickoff on, the closing line is fetched from ESPN's odds feed once and kept for good.
+ * Gives every game in the week its over/under and spread, storing them as it goes (like the board,
+ * this writes on read). Before kickoff the stored lines follow the scoreboard's current ones; from
+ * kickoff on, the closing lines are fetched from ESPN's odds feed once and kept for good. A closing
+ * line stored before spreads were kept is fetched again for its spread.
  *
  * Lines are extra: if the database or the odds feed fails, the week comes back with whatever
  * lines the scoreboard had, and `totalsProblem` says why.
@@ -19,22 +20,30 @@ export async function withTotals(scores: WeekScores): Promise<WeekScores & { tot
     const games = await Promise.all(
       scores.games.map(async (game) => {
         const row = stored.get(game.id);
-        if (row?.closed) return { ...game, overUnder: row.over_under };
+        if (row?.closed && row.spread !== null) return { ...game, overUnder: row.over_under, spread: row.spread };
 
         if (game.state === "pre") {
-          if (game.overUnder !== null && game.overUnder !== row?.over_under) {
-            writes.push({ event_id: game.id, sport: "nfl", over_under: game.overUnder, provider: null, closed: false });
+          if (game.overUnder !== null && (game.overUnder !== row?.over_under || game.spread !== row?.spread)) {
+            writes.push({ event_id: game.id, sport: "nfl", over_under: game.overUnder, spread: game.spread, provider: null, closed: false });
           }
-          return { ...game, overUnder: game.overUnder ?? row?.over_under ?? null };
+          return { ...game, overUnder: game.overUnder ?? row?.over_under ?? null, spread: game.spread ?? row?.spread ?? null };
         }
 
-        // Kicked off with no closing line stored yet: fetch it once.
-        const closing = await getClosingTotal(game.id).catch(() => null);
+        // Kicked off with no closing line stored yet (or one stored without its spread): fetch it once.
+        // The odds feed is cached for an hour, so a game ESPN has no spread for is asked about at most hourly.
+        const closing = await getClosingLine(game.id).catch(() => null);
         if (closing) {
-          writes.push({ event_id: game.id, sport: "nfl", over_under: closing.overUnder, provider: closing.provider, closed: true });
-          return { ...game, overUnder: closing.overUnder };
+          writes.push({
+            event_id: game.id,
+            sport: "nfl",
+            over_under: closing.overUnder,
+            spread: closing.spread,
+            provider: closing.provider,
+            closed: true,
+          });
+          return { ...game, overUnder: closing.overUnder, spread: closing.spread };
         }
-        return { ...game, overUnder: row?.over_under ?? null };
+        return { ...game, overUnder: row?.over_under ?? null, spread: row?.spread ?? null };
       }),
     );
 

@@ -160,6 +160,8 @@ export type ScoreGame = Omit<Game, "home" | "away"> & {
   total: number;
   /** The book's projected combined points. The scoreboard only carries it before kickoff; src/lib/totals.ts fills it in after. */
   overUnder: number | null;
+  /** The home team's point spread, negative when the home side is favoured; carried like overUnder. */
+  spread: number | null;
 };
 
 export type WeekScores = {
@@ -195,13 +197,15 @@ export async function getWeekScores(week?: number, ttl?: number): Promise<WeekSc
         quarters: (c.linescores ?? []).map((l: any) => num(l.value)),
       };
     };
-    const line = competition.odds?.[0]?.overUnder;
+    // The scoreboard's spread is the home team's line: +1.5 when the away side is a 1.5-point favourite.
+    const odds = competition.odds?.[0];
     return {
       ...game,
       home: side(game.home),
       away: side(game.away),
       total: game.home.score + game.away.score,
-      overUnder: typeof line === "number" ? line : null,
+      overUnder: typeof odds?.overUnder === "number" ? odds.overUnder : null,
+      spread: typeof odds?.spread === "number" ? odds.spread : null,
     };
   });
 
@@ -215,16 +219,22 @@ export async function getWeekScores(week?: number, ttl?: number): Promise<WeekSc
 }
 
 /**
- * An NFL game's closing over/under (the line at kickoff), from ESPN's odds feed, which keeps it after
- * the game unlike the scoreboard. Null when ESPN has no line for the game.
+ * An NFL game's closing over/under and spread (the lines at kickoff), from ESPN's odds feed, which
+ * keeps them after the game unlike the scoreboard. The spread is the home team's, as on the
+ * scoreboard, and null when the feed has none. Null when ESPN has no total for the game.
  */
-export async function getClosingTotal(eventId: string): Promise<{ overUnder: number; provider: string | null } | null> {
+export async function getClosingLine(
+  eventId: string,
+): Promise<{ overUnder: number; spread: number | null; provider: string | null } | null> {
   const data = await cached(`odds:nfl:${eventId}`, 60 * 60 * SECOND, () =>
     getJson(`${CORE}/events/${encodeURIComponent(eventId)}/competitions/${encodeURIComponent(eventId)}/odds`),
   );
   for (const item of data.items ?? []) {
     const value = Number(item.close?.total?.american ?? item.overUnder);
-    if (Number.isFinite(value) && value > 0) return { overUnder: value, provider: item.provider?.name ?? null };
+    if (!(Number.isFinite(value) && value > 0)) continue;
+    // A pick'em comes through as text, not a number; fall back to the item's own spread then.
+    const spreads = [item.homeTeamOdds?.close?.pointSpread?.american, item.spread].map(Number).filter(Number.isFinite);
+    return { overUnder: value, spread: spreads[0] ?? null, provider: item.provider?.name ?? null };
   }
   return null;
 }
@@ -603,6 +613,48 @@ export async function getGameLog(athleteId: string, sport: Sport, options: { las
     .slice(0, lastN);
 
   return { athleteId, season: season ?? "current", games };
+}
+
+// A player's game log names some NFL columns differently from the box score: passing comes as
+// separate completions and attempts, and kicking as "made-attempts".
+const NFL_GAMELOG_FIELDS: BoxFields = {
+  ...NFL_BOX_FIELDS.rushing,
+  ...NFL_BOX_FIELDS.receiving,
+  completions: (line, raw) => void (line.passCmp = num(raw)),
+  passingAttempts: (line, raw) => void (line.passAtt = num(raw)),
+  passingYards: NFL_BOX_FIELDS.passing.passingYards,
+  passingTouchdowns: NFL_BOX_FIELDS.passing.passingTouchdowns,
+  interceptions: NFL_BOX_FIELDS.passing.interceptions,
+  "fieldGoalsMade-fieldGoalAttempts": (line, raw) => void (line.fgMade = num(raw.split("-")[0])),
+  totalKickingPoints: NFL_BOX_FIELDS.kicking.totalKickingPoints,
+};
+
+// The NBA game log calls rebounds "totalRebounds".
+const NBA_GAMELOG_FIELDS: BoxFields = { ...NBA_BOX_FIELDS, totalRebounds: NBA_BOX_FIELDS.rebounds };
+
+export type LoggedGame = {
+  date: string | null;
+  /** The opponent's abbreviation. */
+  opponent: string;
+  home: boolean;
+  result: string | null;
+  line: PlayerLine;
+};
+
+/**
+ * Every game in a player's log for one season (this one unless `season` is given) as stat lines,
+ * most recent first. Games he didn't play in aren't in the log.
+ */
+export async function getLoggedGames(athleteId: string, sport: Sport, season?: number): Promise<LoggedGame[]> {
+  const { games } = await getGameLog(athleteId, sport, { lastN: 200, season });
+  const fields = sport === "nba" ? NBA_GAMELOG_FIELDS : NFL_GAMELOG_FIELDS;
+  return games.map((g: any) => {
+    const line = { ...EMPTY_LINE };
+    for (const [name, raw] of Object.entries(g.stats as Record<string, string | null>)) fields[name]?.(line, String(raw ?? ""));
+    // The log's opponent reads "vs GB" at home and "@ ARI" away.
+    const opponent = String(g.opponent);
+    return { date: g.date, opponent: opponent.split(" ").at(-1) ?? opponent, home: opponent.startsWith("vs"), result: g.result, line };
+  });
 }
 
 export type RecentGame = { date: string | null; opponent: string; result: string | null; minutes: number; line: PlayerLine };

@@ -48,6 +48,14 @@ export function parsePrice(text: string): Price | null | "invalid" {
   return "invalid";
 }
 
+/**
+ * Each team's implied points from a game's over/under and the home team's spread: the total split so
+ * that the gap between them is the spread. A 42.5 total with the home side +1.5 is 22 away, 20.5 home.
+ */
+export function impliedPoints(overUnder: number, homeSpread: number): { home: number; away: number } {
+  return { home: (overUnder - homeSpread) / 2, away: (overUnder + homeSpread) / 2 };
+}
+
 export function formatMoney(amount: number): string {
   return amount.toLocaleString("en-US", {
     style: "currency",
