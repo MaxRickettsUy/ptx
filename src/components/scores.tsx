@@ -561,11 +561,18 @@ function GameCard({ game, firstTd, pick }: { game: ScoreGame; firstTd?: FirstTdS
   const kickoff = new Date(game.date).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" });
   // Before kickoff each team's score slot shows the points the line implies for it instead.
   const implied = game.overUnder !== null && game.spread !== null ? impliedPoints(game.overUnder, game.spread) : null;
-  const row = (team: ScoreGame["home"], other: ScoreGame["home"]) => {
+  // One side of the scorebug. The home side is mirrored, so both scores meet in the middle.
+  const side = (team: ScoreGame["home"], other: ScoreGame["home"], home: boolean) => {
     const won = final && team.score > other.score;
-    const projected = implied && (team.id === game.home.id ? implied.home : implied.away);
+    const projected = implied && (home ? implied.home : implied.away);
     return (
-      <div className={cn("flex items-center gap-2.5", won ? "font-semibold text-hit" : final && "text-muted-foreground")}>
+      <div
+        className={cn(
+          "flex min-w-0 items-center gap-2",
+          home && "flex-row-reverse",
+          won ? "font-semibold text-hit" : final && "text-muted-foreground",
+        )}
+      >
         {/* Small local files, so next/image would add nothing; a missing logo hides itself. */}
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
@@ -574,18 +581,20 @@ function GameCard({ game, firstTd, pick }: { game: ScoreGame; firstTd?: FirstTdS
           width={24}
           height={24}
           onError={(e) => (e.currentTarget.hidden = true)}
-          className="size-6 object-contain"
+          className="size-6 shrink-0 object-contain"
         />
-        <span className="flex-1">{team.abbr}</span>
-        {started ? (
-          <span className="type-tagline tabular-nums">{team.score}</span>
-        ) : (
-          projected !== null && (
-            <span className="type-caption text-muted-foreground tabular-nums" title={`${team.abbr} implied points, from the over/under and spread`}>
-              {projected.toLocaleString(undefined, { maximumFractionDigits: 1 })}
-            </span>
-          )
-        )}
+        <span className="min-w-0 truncate">{team.abbr}</span>
+        <span className={cn("shrink-0", home ? "mr-auto" : "ml-auto")}>
+          {started ? (
+            <span className="type-tagline tabular-nums">{team.score}</span>
+          ) : (
+            projected !== null && (
+              <span className="text-muted-foreground tabular-nums" title={`${team.abbr} implied points, from the over/under and spread`}>
+                {projected.toLocaleString(undefined, { maximumFractionDigits: 1 })}
+              </span>
+            )
+          )}
+        </span>
       </div>
     );
   };
@@ -614,8 +623,12 @@ function GameCard({ game, firstTd, pick }: { game: ScoreGame; firstTd?: FirstTdS
           {final && game.overUnder !== null && <OverUnderBadge total={game.total} line={game.overUnder} />}
         </span>
       </div>
-      {row(game.away, game.home)}
-      {row(game.home, game.away)}
+      {/* The scorebug: away on the left, home on the right, scores meeting at the divider. */}
+      <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 py-1">
+        {side(game.away, game.home, false)}
+        <span aria-hidden className="h-6 w-px bg-border" />
+        {side(game.home, game.away, true)}
+      </div>
       <FirstTdLine game={game} scorer={firstTd} />
       {pick && <TotalPickLine pick={pick} />}
     </article>
