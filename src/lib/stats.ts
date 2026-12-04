@@ -21,6 +21,8 @@ export type PlayerLine = {
   /** Passes thrown his way, caught or not. */
   targets: number;
   recYds: number;
+  /** His longest catch, in yards. */
+  recLong: number;
   recTd: number;
   fumLost: number;
   fgMade: number;
@@ -46,6 +48,7 @@ export const EMPTY_LINE: PlayerLine = {
   rec: 0,
   targets: 0,
   recYds: 0,
+  recLong: 0,
   recTd: 0,
   fumLost: 0,
   fgMade: 0,
@@ -90,6 +93,7 @@ export const STATS = {
   rushing_attempts: { sport: "nfl", label: "Rush attempts", short: "CAR", monotonic: true, value: (l) => l.rushAtt },
   receiving_yards: { sport: "nfl", label: "Receiving yards", short: "REC YDS", monotonic: false, value: (l) => l.recYds },
   receptions: { sport: "nfl", label: "Receptions", short: "REC", monotonic: true, value: (l) => l.rec },
+  longest_reception: { sport: "nfl", label: "Longest reception", short: "LONG", monotonic: true, value: (l) => l.recLong },
   rush_rec_yards: { sport: "nfl", label: "Rush + rec yards", short: "RUSH+REC", monotonic: false, value: (l) => l.rushYds + l.recYds },
   pass_rush_yards: { sport: "nfl", label: "Pass + rush yards", short: "PASS+RUSH", monotonic: false, value: (l) => l.passYds + l.rushYds },
   touchdowns: { sport: "nfl", label: "Rush + rec TDs", short: "TD", monotonic: true, value: (l) => l.rushTd + l.recTd },
@@ -145,7 +149,10 @@ export function isPeriodKey(value: string): value is PeriodKey {
 export function addLines(lines: PlayerLine[]): PlayerLine {
   const total = { ...EMPTY_LINE };
   for (const line of lines) {
-    for (const key of Object.keys(total) as (keyof PlayerLine)[]) total[key] += line[key];
+    for (const key of Object.keys(total) as (keyof PlayerLine)[]) {
+      // A longest catch over several quarters is the longest of them, not their sum.
+      total[key] = key === "recLong" ? Math.max(total[key], line[key]) : total[key] + line[key];
+    }
   }
   return total;
 }

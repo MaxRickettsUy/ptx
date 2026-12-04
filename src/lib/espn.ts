@@ -262,6 +262,7 @@ const NFL_BOX_FIELDS: Record<string, BoxFields> = {
     receptions: (line, raw) => void (line.rec = num(raw)),
     receivingYards: (line, raw) => void (line.recYds = num(raw)),
     receivingTouchdowns: (line, raw) => void (line.recTd = num(raw)),
+    longReception: (line, raw) => void (line.recLong = num(raw)),
     receivingTargets: (line, raw) => void (line.targets = num(raw)),
   },
   fumbles: {
@@ -439,6 +440,7 @@ export function quarterStatsFromPlays(plays: any[], finished: boolean): QuarterS
         if (receiver) {
           lineFor(receiver).rec += 1;
           lineFor(receiver).recYds += yards;
+          lineFor(receiver).recLong = Math.max(lineFor(receiver).recLong, yards);
           if (scorers.includes(receiver)) {
             lineFor(receiver).recTd += 1;
             line.passTd += 1;
