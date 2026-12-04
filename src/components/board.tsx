@@ -546,10 +546,7 @@ function SlipPreview({ parlay, selected, onSelect }: { parlay: BoardParlay; sele
       )}
     >
       <span className="flex items-center justify-between gap-3">
-        <span className="flex min-w-0 items-center gap-1.5">
-          <LeagueLogos sports={parlay.sports} />
-          <span className="min-w-0 truncate type-fine font-semibold">{parlay.name}</span>
-        </span>
+        <span className="min-w-0 truncate type-fine font-semibold">{parlay.name}</span>
         <span className="flex shrink-0 items-center gap-1">
           {parlay.lockedIn && <LockedInMark />}
           <LabelMarks labels={parlay.labels} className="type-fine" />
@@ -565,8 +562,9 @@ function SlipPreview({ parlay, selected, onSelect }: { parlay: BoardParlay; sele
           ),
         )}
       </span>
-      {(summary || teams.length > 0) && (
-        <span className="flex min-w-0 items-center justify-between gap-3">
+      {(summary || teams.length > 0 || parlay.sports.length > 0) && (
+        <span className="flex min-w-0 items-center gap-2">
+          <LeagueLogos sports={parlay.sports} />
           {summary && (
             <span className="flex min-w-0 items-center gap-1.5 type-fine text-muted-foreground">
               {emoji ? (
