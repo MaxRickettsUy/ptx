@@ -1,5 +1,5 @@
 // MCP server that lets Claude Code research NFL and NBA props and save parlays to the tracker,
-// save season-long fantasy lineups, and keep the user's player watchlist.
+// save season-long fantasy lineups, and keep the user's player watchlist and blacklist.
 // Registered in .mcp.json; it talks over stdio, so nothing here may write to stdout.
 
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -8,13 +8,13 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 import { z } from "zod";
 import {
-  addToWatchlist,
+  addToList,
   createParlay,
   findLeague,
   findLegs,
   listLeagues,
-  listWatchlist,
-  removeFromWatchlist,
+  listPlayers,
+  removeFromList,
   saveLeague,
   saveLineup,
   setLegVoided,
@@ -23,6 +23,7 @@ import {
   type LegWithSlip,
   type NewLineupPlayer,
   type NewWatchlistPlayer,
+  type PlayerList,
 } from "../src/lib/db";
 import {
   getGameLog,
@@ -686,76 +687,91 @@ server.registerTool(
     }),
 );
 
-server.registerTool(
-  "get_watchlist",
-  {
-    description:
-      "List the players the user follows for daily parlays, with athlete ids and the team each was on when added. Start a daily parlay's research from these players. Trades can change a team, so check the roster or schedule before proposing a leg.",
-    inputSchema: { sport: sportInput.optional().describe("nfl or nba; omit for both") },
+const LIST_TOOLS: Record<PlayerList, { get: string; update: string; notes: string }> = {
+  watchlist: {
+    get: "List the players the user follows for daily parlays, with athlete ids and the team each was on when added. Start a daily parlay's research from these players. Trades can change a team, so check the roster or schedule before proposing a leg.",
+    update:
+      "Add players to the user's watchlist or remove them. Adding a player already on it refreshes their team and notes, and adding one who is on the blacklist takes them off it. Only call this after the user has confirmed which players they mean.",
+    notes: "Why the user follows them, e.g. 'threes in big spots', if they said",
   },
-  ({ sport }) =>
-    respond(async () => ({
-      players: (await listWatchlist(sport)).map((p) => ({
-        sport: p.sport,
-        athlete_id: p.athlete_id,
-        name: p.player_name,
-        team: p.team_abbr,
-        position: p.player_position,
-        notes: p.notes,
-      })),
-    })),
-);
+  blacklist: {
+    get: "List the players the user never wants proposed in a parlay, with athlete ids and the team each was on when added. Check it before proposing legs and leave these players out.",
+    update:
+      "Add players to the user's blacklist or remove them. Adding a player already on it refreshes their team and notes, and adding one who is on the watchlist takes them off it. Only call this after the user has confirmed which players they mean.",
+    notes: "Why the user avoids them, e.g. 'sits on back-to-backs', if they said",
+  },
+};
 
-const watchlistPlayer = z.object({
-  athlete_id: z.string().describe("ESPN athlete id exactly as returned by search_players or get_team_roster"),
-  player_name: z.string(),
-  team: z.string().describe("The player's current team abbreviation, e.g. DEN"),
-  notes: z.string().optional().describe("Why the user follows them, e.g. 'threes in big spots', if they said"),
-});
-
-server.registerTool(
-  "update_watchlist",
-  {
-    description:
-      "Add players to the user's watchlist or remove them. Adding a player already on it refreshes their team and notes. Only call this after the user has confirmed which players they mean.",
-    inputSchema: {
-      sport: sportInput,
-      add: z.array(watchlistPlayer).max(50).optional().describe("Players to add"),
-      remove: z.array(z.string()).max(50).optional().describe("Athlete ids to remove"),
+for (const [list, text] of Object.entries(LIST_TOOLS) as [PlayerList, (typeof LIST_TOOLS)[PlayerList]][]) {
+  server.registerTool(
+    `get_${list}`,
+    {
+      description: text.get,
+      inputSchema: { sport: sportInput.optional().describe("nfl or nba; omit for both") },
     },
-  },
-  ({ sport, add = [], remove = [] }) =>
-    respond(async () => {
-      const problems: string[] = [];
-      const resolved: NewWatchlistPlayer[] = [];
-      for (const player of add) {
-        const roster = await getRoster(player.team, sport);
-        const found = roster.players.find((p: { athleteId: string }) => p.athleteId === player.athlete_id);
-        if (!found) {
-          problems.push(`${player.player_name}: athlete_id ${player.athlete_id} is not on the ${roster.team} roster. Look them up with search_players.`);
-          continue;
-        }
-        resolved.push({
-          sport,
-          athlete_id: player.athlete_id,
-          player_name: found.name,
-          team_abbr: roster.team,
-          player_position: found.position,
-          notes: player.notes ?? null,
-        });
-      }
-      if (problems.length > 0) return { saved: false, problems };
+    ({ sport }) =>
+      respond(async () => ({
+        players: (await listPlayers(list, sport)).map((p) => ({
+          sport: p.sport,
+          athlete_id: p.athlete_id,
+          name: p.player_name,
+          team: p.team_abbr,
+          position: p.player_position,
+          notes: p.notes,
+        })),
+      })),
+  );
 
-      await addToWatchlist(resolved);
-      await removeFromWatchlist(sport, remove);
-      const players = await listWatchlist(sport);
-      return {
-        saved: true,
-        added: resolved.map((p) => p.player_name),
-        removed: remove.length,
-        watchlist: players.map((p) => ({ athlete_id: p.athlete_id, name: p.player_name, team: p.team_abbr, position: p.player_position })),
-      };
-    }),
-);
+  const listPlayer = z.object({
+    athlete_id: z.string().describe("ESPN athlete id exactly as returned by search_players or get_team_roster"),
+    player_name: z.string(),
+    team: z.string().describe("The player's current team abbreviation, e.g. DEN"),
+    notes: z.string().optional().describe(text.notes),
+  });
+
+  server.registerTool(
+    `update_${list}`,
+    {
+      description: text.update,
+      inputSchema: {
+        sport: sportInput,
+        add: z.array(listPlayer).max(50).optional().describe("Players to add"),
+        remove: z.array(z.string()).max(50).optional().describe("Athlete ids to remove"),
+      },
+    },
+    ({ sport, add = [], remove = [] }) =>
+      respond(async () => {
+        const problems: string[] = [];
+        const resolved: NewWatchlistPlayer[] = [];
+        for (const player of add) {
+          const roster = await getRoster(player.team, sport);
+          const found = roster.players.find((p: { athleteId: string }) => p.athleteId === player.athlete_id);
+          if (!found) {
+            problems.push(`${player.player_name}: athlete_id ${player.athlete_id} is not on the ${roster.team} roster. Look them up with search_players.`);
+            continue;
+          }
+          resolved.push({
+            sport,
+            athlete_id: player.athlete_id,
+            player_name: found.name,
+            team_abbr: roster.team,
+            player_position: found.position,
+            notes: player.notes ?? null,
+          });
+        }
+        if (problems.length > 0) return { saved: false, problems };
+
+        await addToList(list, resolved);
+        await removeFromList(list, sport, remove);
+        const players = await listPlayers(list, sport);
+        return {
+          saved: true,
+          added: resolved.map((p) => p.player_name),
+          removed: remove.length,
+          [list]: players.map((p) => ({ athlete_id: p.athlete_id, name: p.player_name, team: p.team_abbr, position: p.player_position })),
+        };
+      }),
+  );
+}
 
 await server.connect(new StdioServerTransport());

@@ -8,7 +8,7 @@ import { Sidebar, SidebarContent, SidebarInset, SidebarProvider, SidebarTrigger 
 import { PlayerLink } from "@/components/player-link";
 import { useStoredFlag } from "@/hooks/use-stored-flag";
 import { cn } from "@/lib/utils";
-import type { WatchLine, WatchPlayer, Watchlist as WatchlistData } from "@/lib/watchlist";
+import type { BlacklistedPlayer, WatchLine, WatchPlayer, Watchlist as WatchlistData } from "@/lib/watchlist";
 
 const LIVE_POLL_MS = 15_000;
 const IDLE_POLL_MS = 60_000;
@@ -116,10 +116,44 @@ export function Watchlist() {
                 ))}
               </div>
             )}
+
+            {data && data.blacklist.length > 0 && <Blacklist players={data.blacklist} />}
           </div>
         </section>
       </SidebarInset>
     </SidebarProvider>
+  );
+}
+
+// Players /parlay never proposes. Just who they are and why; no stats, since they're not being bet.
+function Blacklist({ players }: { players: BlacklistedPlayer[] }) {
+  return (
+    <section aria-labelledby="blacklist-heading" className="mt-10">
+      <h2 id="blacklist-heading" className="font-heading type-tagline font-semibold">
+        Blacklist
+      </h2>
+      <p className="mt-1 mb-4 type-caption text-muted-foreground">Never proposed in a parlay.</p>
+      <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        {players.map((player) => (
+          <li key={player.athleteId} className="flex min-w-0 items-center gap-3 rounded-xl border bg-card px-4 py-3">
+            <Avatar className="size-9 bg-muted">
+              <AvatarImage src={player.headshot ?? player.teamLogo} alt="" />
+              <AvatarFallback className="type-fine font-semibold">{initials(player.name)}</AvatarFallback>
+            </Avatar>
+            <div className="min-w-0 flex-1">
+              <p className="truncate type-caption font-semibold">
+                <PlayerLink href={player.espnUrl}>{player.name}</PlayerLink>
+              </p>
+              <p className="flex min-w-0 items-center gap-1.5 type-fine text-muted-foreground">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={player.teamLogo} alt="" className="size-4 shrink-0 object-contain" />
+                <span className="truncate">{[player.position, player.team, player.notes].filter(Boolean).join(" · ")}</span>
+              </p>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

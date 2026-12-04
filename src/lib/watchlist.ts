@@ -1,6 +1,6 @@
 import "server-only";
 
-import { listWatchlist } from "./db";
+import { listPlayers } from "./db";
 import { getGameStats, getInjuries, getNbaRecentGames, getScoreboard, headshotUrl, playerUrl, type Game, type RecentGame } from "./espn";
 import type { GameState } from "./grade";
 import type { PlayerLine } from "./stats";
@@ -39,10 +39,14 @@ export type WatchPlayer = {
   averages: (WatchLine & { minutes: number; games: number }) | null;
 };
 
+/** A player on the blacklist: never proposed in a parlay. */
+export type BlacklistedPlayer = Pick<WatchPlayer, "athleteId" | "name" | "position" | "team" | "teamLogo" | "headshot" | "espnUrl" | "notes">;
+
 export type Watchlist = {
   /** The NBA day shown, YYYY-MM-DD. */
   date: string | null;
   players: WatchPlayer[];
+  blacklist: BlacklistedPlayer[];
   anyLive: boolean;
   problems: string[];
   fetchedAt: string;
@@ -92,8 +96,9 @@ const STATE_RANK: Record<GameState, number> = { in: 0, pre: 1, post: 2 };
 /** The NBA watchlist joined with today's games, live box-score lines, injuries and recent form. */
 export async function getWatchlist(): Promise<Watchlist> {
   const problems: string[] = [];
-  const [rows, slate] = await Promise.all([
-    listWatchlist("nba"),
+  const [rows, blocked, slate] = await Promise.all([
+    listPlayers("watchlist", "nba"),
+    listPlayers("blacklist", "nba"),
     getScoreboard("nba").catch((error: Error) => {
       problems.push(`Today's NBA scoreboard unavailable: ${error.message}`);
       return { date: null, games: [] as Game[] };
@@ -146,6 +151,16 @@ export async function getWatchlist(): Promise<Watchlist> {
   return {
     date: slate.date,
     players,
+    blacklist: blocked.map((row) => ({
+      athleteId: row.athlete_id,
+      name: row.player_name,
+      position: row.player_position,
+      team: row.team_abbr,
+      teamLogo: `/team-logos/nba/${row.team_abbr.toLowerCase()}.png`,
+      headshot: headshotUrl(row.athlete_id, "nba"),
+      espnUrl: playerUrl(row.athlete_id, "nba"),
+      notes: row.notes,
+    })),
     anyLive: players.some((p) => p.game?.state === "in"),
     problems,
     fetchedAt: new Date().toISOString(),

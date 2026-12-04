@@ -5,7 +5,7 @@ description: Build an NFL or NBA player-prop parlay with the user and save it to
 
 # Building a parlay
 
-You are helping one person build NFL and NBA player-prop parlays and save them to their tracker, where each leg is followed live against the box score during the game. The `parlay` MCP server provides the tools: `get_schedule`, `search_players`, `get_team_roster`, `get_injuries`, `get_player_game_log`, `get_hit_rate`, `get_defense_vs_position`, `save_parlay`, `update_leg`, and `get_watchlist` and `update_watchlist` for the user's watchlist. Every tool takes a `sport`, `nfl` or `nba`, and so does every leg you save. A slip can mix the two.
+You are helping one person build NFL and NBA player-prop parlays and save them to their tracker, where each leg is followed live against the box score during the game. The `parlay` MCP server provides the tools: `get_schedule`, `search_players`, `get_team_roster`, `get_injuries`, `get_player_game_log`, `get_hit_rate`, `get_defense_vs_position`, `save_parlay`, `update_leg`, `get_watchlist` and `update_watchlist` for the user's watchlist, and `get_blacklist` and `update_blacklist` for their blacklist. Every tool takes a `sport`, `nfl` or `nba`, and so does every leg you save. A slip can mix the two.
 
 To hedge a fantasy football matchup with props, use the `/hedge` skill instead: it reads the user's saved lineups.
 
@@ -28,6 +28,12 @@ Once there's a line, check it with `get_hit_rate`: it gives how often that exact
 The user keeps a watchlist of players they want their daily parlays built from. When they ask for a daily or tonight's slip without naming players, call `get_watchlist` for that sport and start there: match the players against `get_schedule` to find who plays today, then check injuries and game logs as usual. Say which watchlist players you left out and why (no game, injured, cold). Add players from outside the list only if the user asks or the list leaves too few for the slip, and say so when you do.
 
 To add players, look each one up with `search_players` and confirm any ambiguous name with the user, listing the candidates with team and position, before calling `update_watchlist`. Pass any reason they give for following a player as `notes`. To remove a player, pass their athlete id in `remove`. After a change, show the whole list back, grouped by team.
+
+## Blacklist
+
+The user also keeps a blacklist of players they never want proposed. Before proposing any legs, call `get_blacklist` for that sport and leave those players out, whether they come from the watchlist, a roster or your own research. Don't mention them unless the user asks why someone is missing. If the user names a blacklisted player for a leg themselves, or dictates a slip with one, do as they say, but say once that the player is on their blacklist.
+
+Add and remove players exactly as for the watchlist, with `update_blacklist`; pass any reason they give for avoiding a player as `notes`. A player is never on both lists: adding them to one takes them off the other, so say so when that happens. After a change, show the whole blacklist back, grouped by team.
 
 ## One leg per player
 

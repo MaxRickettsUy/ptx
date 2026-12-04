@@ -361,6 +361,12 @@ export async function settleLineup(
   if (error) throw new Error(error.message);
 }
 
+/** The user's two player lists: who to build daily parlays from, and who never to propose. */
+export type PlayerList = "watchlist" | "blacklist";
+
+const OTHER_LIST: Record<PlayerList, PlayerList> = { watchlist: "blacklist", blacklist: "watchlist" };
+
+/** A row of either list; both tables have the same columns. */
 export type WatchlistRow = {
   id: string;
   sport: Sport;
@@ -375,7 +381,6 @@ export type WatchlistRow = {
 
 export type NewWatchlistPlayer = Omit<WatchlistRow, "id" | "created_at">;
 
-/** The user's watchlist, one sport or all, oldest first. */
 export type GameTotalRow = {
   event_id: string;
   sport: Sport;
@@ -502,23 +507,30 @@ export async function listTotalPredictions(eventIds: string[]): Promise<TotalPre
   return (data as TotalPredictionRow[]).map((row) => ({ ...row, line: Number(row.line), probability: Number(row.probability) }));
 }
 
-export async function listWatchlist(sport?: Sport): Promise<WatchlistRow[]> {
-  let query = db().from("watchlist").select("*").order("created_at", { ascending: true });
+/** One of the user's player lists, one sport or all, oldest first. */
+export async function listPlayers(list: PlayerList, sport?: Sport): Promise<WatchlistRow[]> {
+  let query = db().from(list).select("*").order("created_at", { ascending: true });
   if (sport) query = query.eq("sport", sport);
   const { data, error } = await query;
   if (error) throw new Error(error.message);
   return (data ?? []) as WatchlistRow[];
 }
 
-/** Adds players, or refreshes the team, position and notes of ones already on the list. */
-export async function addToWatchlist(players: NewWatchlistPlayer[]): Promise<void> {
+/**
+ * Adds players to a list, or refreshes the team, position and notes of ones already on it. A player
+ * is never on both lists, so each one added is taken off the other.
+ */
+export async function addToList(list: PlayerList, players: NewWatchlistPlayer[]): Promise<void> {
   if (players.length === 0) return;
-  const { error } = await db().from("watchlist").upsert(players, { onConflict: "sport,athlete_id" });
+  for (const sport of new Set(players.map((p) => p.sport))) {
+    await removeFromList(OTHER_LIST[list], sport, players.filter((p) => p.sport === sport).map((p) => p.athlete_id));
+  }
+  const { error } = await db().from(list).upsert(players, { onConflict: "sport,athlete_id" });
   if (error) throw new Error(error.message);
 }
 
-export async function removeFromWatchlist(sport: Sport, athleteIds: string[]): Promise<void> {
+export async function removeFromList(list: PlayerList, sport: Sport, athleteIds: string[]): Promise<void> {
   if (athleteIds.length === 0) return;
-  const { error } = await db().from("watchlist").delete().eq("sport", sport).in("athlete_id", athleteIds);
+  const { error } = await db().from(list).delete().eq("sport", sport).in("athlete_id", athleteIds);
   if (error) throw new Error(error.message);
 }
