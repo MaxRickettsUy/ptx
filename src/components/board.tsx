@@ -52,6 +52,7 @@ import { groupByDay, type DayGroup } from "@/lib/days";
 import type { LegStatus, ParlayStatus } from "@/lib/grade";
 import { FLAGS, MODEL_HINT, MODELS, type Model, type SlipLabels } from "@/lib/labels";
 import { formatMoney, formatPrice, impliedPayout, parsePrice } from "@/lib/odds";
+import type { Sport } from "@/lib/stats";
 import { cn } from "@/lib/utils";
 
 const LIVE_POLL_MS = 15_000;
@@ -545,7 +546,10 @@ function SlipPreview({ parlay, selected, onSelect }: { parlay: BoardParlay; sele
       )}
     >
       <span className="flex items-center justify-between gap-3">
-        <span className="min-w-0 truncate type-fine font-semibold">{parlay.name}</span>
+        <span className="flex min-w-0 items-center gap-1.5">
+          <LeagueLogos sports={parlay.sports} />
+          <span className="min-w-0 truncate type-fine font-semibold">{parlay.name}</span>
+        </span>
         <span className="flex shrink-0 items-center gap-1">
           {parlay.lockedIn && <LockedInMark />}
           <LabelMarks labels={parlay.labels} className="type-fine" />
@@ -579,6 +583,27 @@ function SlipPreview({ parlay, selected, onSelect }: { parlay: BoardParlay; sele
         </span>
       )}
     </button>
+  );
+}
+
+// The league mark for each sport on the slip, so NFL and NBA slips tell apart at a glance.
+function LeagueLogos({ sports, className }: { sports: Sport[]; className?: string }) {
+  if (sports.length === 0) return null;
+  return (
+    <span className={cn("flex shrink-0 items-center gap-0.5", className)}>
+      {sports.map((sport) => (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          key={sport}
+          src={`/league-logos/${sport}.png`}
+          alt={sport.toUpperCase()}
+          title={sport.toUpperCase()}
+          width={16}
+          height={16}
+          className="size-4 object-contain"
+        />
+      ))}
+    </span>
   );
 }
 
@@ -638,6 +663,7 @@ function SlipDetail({
         <CardTitle className={cn(inSheet && "pr-10")}>{parlay.name}</CardTitle>
         <div className="mt-1.5 flex min-w-0 flex-col items-start gap-2">
           <div className="flex items-center gap-2.5">
+            <LeagueLogos sports={parlay.sports} />
             <StatusBadge parlay={parlay} />
             {parlay.lockedIn && <LockedInMark />}
             {/* Who built the slip and whether it was really placed; clicking opens the editor. */}

@@ -72,6 +72,8 @@ export type BoardParlay = {
   /** True when the payout was entered by hand rather than derived from the wager and price. */
   payoutEntered: boolean;
   labels: SlipLabels;
+  /** Each league with a leg on the slip, once, in leg order. */
+  sports: Sport[];
   status: ParlayStatus;
   legs: BoardLeg[];
 };
@@ -331,6 +333,7 @@ export async function getBoard(): Promise<Board> {
       payout,
       payoutEntered: parlay.payout !== null,
       labels: { human: parlay.by_human, model: modelOf(parlay), mock: parlay.is_mock },
+      sports: [...new Set(parlay.legs.map((leg) => leg.sport))],
       status,
       legs,
     };

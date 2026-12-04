@@ -21,3 +21,13 @@ for (const sport of SPORTS) {
   );
   console.log(`Saved ${teams.length} ${sport.toUpperCase()} logos to ${path.relative(process.cwd(), dir)}`);
 }
+
+// The league marks themselves, shown on each slip by sport.
+const leagueDir = path.join(import.meta.dirname, "..", "public", "league-logos");
+await mkdir(leagueDir, { recursive: true });
+for (const sport of SPORTS) {
+  const res = await fetch(`https://a.espncdn.com/combiner/i?img=/i/teamlogos/leagues/500-dark/${sport}.png&w=128&h=128`);
+  if (!res.ok) throw new Error(`${sport} league logo: ESPN responded ${res.status}`);
+  await writeFile(path.join(leagueDir, `${sport}.png`), Buffer.from(await res.arrayBuffer()));
+}
+console.log(`Saved ${SPORTS.length} league logos to ${path.relative(process.cwd(), leagueDir)}`);
