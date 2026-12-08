@@ -26,6 +26,7 @@ import {
   type PlayerList,
 } from "../src/lib/db";
 import {
+  getAthletePosition,
   getGameLog,
   getGameStats,
   getInjuries,
@@ -609,6 +610,14 @@ server.registerTool(
       const problems: string[] = [];
       const warnings: string[] = [];
 
+      const fromBoxScore = async (athleteId: string, abbr: string): Promise<{ name: string; position: string | null } | undefined> => {
+        const game = board.games.find((g) => g.home.abbr === abbr || g.away.abbr === abbr);
+        if (!game || game.state === "pre") return undefined;
+        const row = (await getGameStats(game.id, "nfl").catch(() => null))?.players[athleteId];
+        if (row?.team !== abbr) return undefined;
+        return { name: row.name, position: await getAthletePosition(athleteId).catch(() => null) };
+      };
+
       const resolve = async (player: z.infer<typeof lineupPlayer>, side: "mine" | "opponent"): Promise<NewLineupPlayer | null> => {
         const abbr = player.team.toUpperCase();
         const team = teams.find((t) => t.abbr === abbr);
@@ -629,7 +638,12 @@ server.registerTool(
           position = "DST";
         } else {
           const roster = await getRoster(abbr, "nfl");
-          const found = roster.players.find((p: { athleteId: string }) => p.athleteId === player.athlete_id);
+          let found: { name: string; position: string | null } | undefined = roster.players.find(
+            (p: { athleteId: string }) => p.athleteId === player.athlete_id,
+          );
+          // ESPN's rosters can lag a mid-season signing. A player in this team's box score for the
+          // week plainly played for it, and the box score is what he's scored from.
+          if (!found) found = await fromBoxScore(player.athlete_id, abbr);
           if (!found) {
             problems.push(`${player.player_name}: athlete_id ${player.athlete_id} is not on the ${abbr} roster. Look them up with search_players.`);
             return null;
