@@ -507,6 +507,38 @@ export async function listTotalPredictions(eventIds: string[]): Promise<TotalPre
   return (data as TotalPredictionRow[]).map((row) => ({ ...row, line: Number(row.line), probability: Number(row.probability) }));
 }
 
+export type NewPrediction = Omit<PredictionRow, "id">;
+
+/** Saves player picks; a pick on the same player in the same game and market replaces the old one. */
+export async function savePredictions(rows: NewPrediction[]): Promise<void> {
+  if (rows.length === 0) return;
+  const { error } = await db().from("predictions").upsert(rows, { onConflict: "market,event_id,athlete_id" });
+  if (error) throw new Error(error.message);
+}
+
+/** Deletes a model's picks in one market for these games, returning how many went. */
+export async function deletePredictions(market: string, model: string, eventIds: string[]): Promise<number> {
+  if (eventIds.length === 0) return 0;
+  const { data, error } = await db()
+    .from("predictions")
+    .delete()
+    .eq("market", market)
+    .eq("model", model)
+    .in("event_id", eventIds)
+    .select("id");
+  if (error) throw new Error(error.message);
+  return data.length;
+}
+
+export type NewTotalPrediction = Omit<TotalPredictionRow, "id"> & { sport: Sport };
+
+/** Saves over/under picks; a model's new pick on a game replaces its old one. */
+export async function saveTotalPredictions(rows: NewTotalPrediction[]): Promise<void> {
+  if (rows.length === 0) return;
+  const { error } = await db().from("total_predictions").upsert(rows, { onConflict: "event_id,model" });
+  if (error) throw new Error(error.message);
+}
+
 /** One of the user's player lists, one sport or all, oldest first. */
 export async function listPlayers(list: PlayerList, sport?: Sport): Promise<WatchlistRow[]> {
   let query = db().from(list).select("*").order("created_at", { ascending: true });

@@ -1,5 +1,6 @@
 // MCP server that lets Claude Code research NFL and NBA props and save parlays to the tracker,
-// save season-long fantasy lineups, and keep the user's player watchlist and blacklist.
+// save season-long fantasy lineups, keep the user's player watchlist and blacklist, and save the
+// model's own picks shown on the Scores page.
 // Registered in .mcp.json; it talks over stdio, so nothing here may write to stdout.
 
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -10,18 +11,24 @@ import { z } from "zod";
 import {
   addToList,
   createParlay,
+  deletePredictions,
   findLeague,
   findLegs,
+  listGameTotals,
   listLeagues,
   listPlayers,
   removeFromList,
   saveLeague,
   saveLineup,
+  savePredictions,
+  saveTotalPredictions,
   setLegVoided,
   updateLeg,
   type LegChanges,
   type LegWithSlip,
   type NewLineupPlayer,
+  type NewPrediction,
+  type NewTotalPrediction,
   type NewWatchlistPlayer,
   type PlayerList,
 } from "../src/lib/db";
@@ -40,7 +47,9 @@ import {
 } from "../src/lib/espn";
 import { SCORING, SCORING_KEYS, SLOT_KEYS, SLOTS, canFill } from "../src/lib/fantasy";
 import { getLineups, type LineupPlayer, type LineupSide } from "../src/lib/lineups";
-import { withTotals } from "../src/lib/totals";
+import { getTotalPicks, withTotals } from "../src/lib/totals";
+import { getSeasonFinals } from "../src/lib/season";
+import { PREDICTION_MARKETS, getFirstTdScorers, getPredictions, type PredictionMarket } from "../src/lib/scorers";
 import { getDefenseReport } from "../src/lib/defense";
 import { DEFENSE_POSITIONS, RANKED_BY, type DefensePosition, type DefenseVsPosition } from "../src/lib/defense-ranks";
 import { getHitRate } from "../src/lib/hit-rate";
@@ -697,6 +706,311 @@ server.registerTool(
         week: board.week,
         lineups_url: `${LINEUPS_URL}?league=${league.id}&week=${board.week}`,
         warnings,
+      };
+    }),
+);
+
+// The model's picks on the Scores page: player picks (2+ TDs, first TD) and each game's over/under.
+// They're a record of calls made before kickoff, so a game that has started can't be picked or changed.
+
+const PICK_MARKET_LABELS: Record<PredictionMarket, string> = {
+  two_plus_td: "2+ rushing and receiving TDs",
+  first_td: "the game's first TD of any kind",
+};
+
+const modelInput = z
+  .enum(MODELS.map((m) => m.key) as [Model, ...Model[]])
+  .optional()
+  .describe("Which model you are, for the logo on the pick: claude if you are Claude (Anthropic), chatgpt if you are ChatGPT or another OpenAI model.");
+
+const weekInput = z.number().int().min(1).max(18).optional().describe("Regular-season week. Omit for the current week.");
+
+// Fails a pick whose game isn't in the week or has already kicked off.
+function unpickable(game: ScoreGame | undefined, eventId: string, week: number): string | null {
+  if (!game) return `event_id ${eventId} isn't a week ${week} game. Use the ids get_schedule returns.`;
+  if (game.state !== "pre") return `${game.label} has already kicked off (${game.detail}); picks are only taken before kickoff.`;
+  return null;
+}
+
+server.registerTool(
+  "get_team_scoring",
+  {
+    description:
+      "NFL teams' scoring this season from every final game: points scored and allowed per game, the same over their last four games with each of those scores, and how their games have gone against the closing over/under. Use it to judge a game total. Pass teams to limit it to those teams.",
+    inputSchema: {
+      teams: z.array(z.string()).max(32).optional().describe("Team abbreviations such as KC or DEN; omit for all 32"),
+    },
+  },
+  ({ teams }) =>
+    respond(async () => {
+      const { through, finals } = await getSeasonFinals();
+      const lines = await listGameTotals(finals.map((g) => g.id));
+      const wanted = teams?.map((t) => t.toUpperCase());
+      const abbrs = [...new Set(finals.flatMap((g) => [g.home.abbr, g.away.abbr]))].filter((a) => !wanted || wanted.includes(a)).sort();
+      const perGame = (n: number, games: number) => (games ? Math.round((n / games) * 10) / 10 : null);
+
+      return {
+        through_week: through,
+        teams: abbrs.map((abbr) => {
+          const games = finals
+            .filter((g) => g.home.abbr === abbr || g.away.abbr === abbr)
+            .sort((a, b) => (a.week ?? 0) - (b.week ?? 0))
+            .map((g) => {
+              const home = g.home.abbr === abbr;
+              const line = lines.get(g.id)?.over_under ?? null;
+              return {
+                week: g.week,
+                opponent: home ? g.away.abbr : `@${g.home.abbr}`,
+                scored: home ? g.home.score : g.away.score,
+                allowed: home ? g.away.score : g.home.score,
+                total: g.total,
+                line,
+              };
+            });
+          const last4 = games.slice(-4);
+          const sum = (gs: typeof games, key: "scored" | "allowed") => gs.reduce((n, g) => n + g[key], 0);
+          const withLine = games.filter((g) => g.line !== null);
+          return {
+            team: abbr,
+            games: games.length,
+            scored_per_game: perGame(sum(games, "scored"), games.length),
+            allowed_per_game: perGame(sum(games, "allowed"), games.length),
+            last4: {
+              scored_per_game: perGame(sum(last4, "scored"), last4.length),
+              allowed_per_game: perGame(sum(last4, "allowed"), last4.length),
+              games: last4.map((g) => `Wk ${g.week} ${g.opponent} ${g.scored}-${g.allowed}${g.line === null ? "" : ` (O/U ${g.line})`}`),
+            },
+            vs_closing_total: {
+              over: withLine.filter((g) => g.total > g.line!).length,
+              under: withLine.filter((g) => g.total < g.line!).length,
+              push: withLine.filter((g) => g.total === g.line).length,
+            },
+          };
+        }),
+      };
+    }),
+);
+
+server.registerTool(
+  "get_predictions",
+  {
+    description:
+      "Your picks shown on the Scores page for an NFL week: player picks (2+ TDs, first TD scorer) and each game's over/under pick, graded as the games go, with how many have hit so far. Read it before making a week's picks to see what's already saved, and read a past week to see how your picks have done.",
+    inputSchema: { week: weekInput },
+  },
+  ({ week }) =>
+    respond(async () => {
+      const scores = await withTotals(await getWeekScores(week));
+      const firstTd = await getFirstTdScorers(scores.games);
+      const [players, totals] = await Promise.all([getPredictions(scores.games, firstTd), getTotalPicks(scores.games)]);
+      const record = (statuses: string[]) => {
+        const decided = statuses.filter((s) => s === "hit" || s === "missed");
+        return { hit: decided.filter((s) => s === "hit").length, decided: decided.length, total: statuses.length };
+      };
+      const totalPicks = scores.games
+        .filter((g) => totals[g.id])
+        .map((g) => {
+          const t = totals[g.id];
+          return {
+            event_id: g.id,
+            matchup: g.label,
+            pick: t.pick,
+            line: t.line,
+            current_over_under: g.overUnder,
+            points_so_far: g.state === "pre" ? null : g.total,
+            probability: t.probability,
+            note: t.note,
+            model: t.model,
+            status: t.status,
+          };
+        });
+      return {
+        week: scores.week,
+        scores_url: `${BOARD_URL}/scores?week=${scores.week}`,
+        record: {
+          ...Object.fromEntries(PREDICTION_MARKETS.map((m) => [m, record(players.filter((p) => p.market === m).map((p) => p.status))])),
+          over_under: record(totalPicks.map((t) => t.status)),
+        },
+        player_picks: Object.fromEntries(
+          PREDICTION_MARKETS.map((m) => [
+            m,
+            players
+              .filter((p) => p.market === m)
+              .map((p) => ({
+                athlete_id: p.athleteId,
+                name: p.name,
+                team: p.team,
+                game: p.game,
+                probability: p.probability,
+                note: p.note,
+                model: p.model,
+                status: p.status,
+                result: p.result,
+              })),
+          ]),
+        ),
+        over_under_picks: totalPicks,
+        games_not_started: scores.games.filter((g) => g.state === "pre").map((g) => ({ event_id: g.id, matchup: g.label })),
+        ...(scores.totalsProblem && { problems: [scores.totalsProblem] }),
+      };
+    }),
+);
+
+server.registerTool(
+  "save_predictions",
+  {
+    description: `Save your NFL player picks for one market to the Scores page, where they're shown with your logo and graded live. Markets: ${PREDICTION_MARKETS.map((m) => `${m} (${PICK_MARKET_LABELS[m]})`).join(", ")}. Only games that haven't kicked off can be picked. A pick on a player already picked in that game and market replaces it. With replace_week, your earlier picks in this market for every game of the week that hasn't kicked off are deleted first, so this call's picks become the whole set; picks in games already under way are kept either way.`,
+    inputSchema: {
+      market: z.enum(PREDICTION_MARKETS),
+      week: weekInput,
+      replace_week: z
+        .boolean()
+        .optional()
+        .describe("True when these picks are the full set for the week's remaining games, e.g. when re-running a week. Defaults to false (add to what's saved)."),
+      model: modelInput,
+      picks: z
+        .array(
+          z.object({
+            event_id: z.string().describe("ESPN event id exactly as returned by get_schedule"),
+            athlete_id: z.string().describe("ESPN athlete id exactly as returned by search_players or get_team_roster"),
+            player_name: z.string(),
+            team: z.string().describe("The player's team abbreviation, e.g. KC"),
+            probability: z.number().gt(0).lt(1).describe("Your honest chance the pick hits, 0 to 1, e.g. 0.38"),
+            note: z.string().min(1).describe("One sentence of evidence behind the pick, shown on its card"),
+          }),
+        )
+        .max(40),
+    },
+  },
+  ({ market, week, replace_week, model, picks }) =>
+    respond(async () => {
+      const scores = await getWeekScores(week);
+      const games = new Map(scores.games.map((g) => [g.id, g]));
+      const problems: string[] = [];
+      const rows: NewPrediction[] = [];
+      const seen = new Set<string>();
+
+      for (const pick of picks) {
+        const game = games.get(pick.event_id);
+        const gameProblem = unpickable(game, pick.event_id, scores.week);
+        if (gameProblem) {
+          problems.push(`${pick.player_name}: ${gameProblem}`);
+          continue;
+        }
+        const team = pick.team.toUpperCase();
+        if (team !== game!.home.abbr && team !== game!.away.abbr) {
+          problems.push(`${pick.player_name}: ${team} is not playing in ${game!.label}.`);
+          continue;
+        }
+        const key = `${pick.event_id}:${pick.athlete_id}`;
+        if (seen.has(key)) {
+          problems.push(`${pick.player_name} is picked twice in ${game!.label}.`);
+          continue;
+        }
+        seen.add(key);
+        const roster = await getRoster(team, "nfl");
+        const player = roster.players.find((p: { athleteId: string }) => p.athleteId === pick.athlete_id);
+        if (!player) {
+          problems.push(`${pick.player_name}: athlete_id ${pick.athlete_id} is not on the ${team} roster. Look them up with search_players.`);
+          continue;
+        }
+        rows.push({
+          sport: "nfl",
+          market,
+          event_id: game!.id,
+          athlete_id: pick.athlete_id,
+          player_name: player.name,
+          team_abbr: team,
+          probability: Math.round(pick.probability * 100) / 100,
+          note: pick.note.trim(),
+          model: model ?? connectedModel(),
+        });
+      }
+      if (problems.length > 0) return { saved: false, problems };
+
+      const notStarted = scores.games.filter((g) => g.state === "pre").map((g) => g.id);
+      const replaced = replace_week ? await deletePredictions(market, model ?? connectedModel(), notStarted) : 0;
+      await savePredictions(rows);
+      return {
+        saved: true,
+        market,
+        week: scores.week,
+        saved_picks: rows.length,
+        deleted_earlier_picks: replaced,
+        scores_url: `${BOARD_URL}/scores?week=${scores.week}`,
+      };
+    }),
+);
+
+server.registerTool(
+  "save_total_predictions",
+  {
+    description:
+      "Save your over/under picks on NFL games' combined points to the Scores page, shown on each game card with your logo and graded against the final score. One pick per game: a new pick on a game replaces your old one. Only games that haven't kicked off can be picked.",
+    inputSchema: {
+      week: weekInput,
+      model: modelInput,
+      picks: z
+        .array(
+          z.object({
+            event_id: z.string().describe("ESPN event id exactly as returned by get_schedule"),
+            pick: z.enum(["over", "under"]),
+            line: z
+              .number()
+              .positive()
+              .optional()
+              .describe("The total you're picking against. Omit to use the game's current over/under from get_schedule."),
+            probability: z.number().min(0.5).lt(1).describe("Your honest chance the pick is right, 0.5 to 1, e.g. 0.56"),
+            note: z.string().min(1).describe("One sentence of evidence behind the pick, shown on the game card"),
+          }),
+        )
+        .min(1)
+        .max(20),
+    },
+  },
+  ({ week, model, picks }) =>
+    respond(async () => {
+      const scores = await withTotals(await getWeekScores(week));
+      const games = new Map(scores.games.map((g) => [g.id, g]));
+      const problems: string[] = [];
+      const rows: NewTotalPrediction[] = [];
+      const seen = new Set<string>();
+
+      for (const pick of picks) {
+        const game = games.get(pick.event_id);
+        const gameProblem = unpickable(game, pick.event_id, scores.week);
+        if (gameProblem) {
+          problems.push(gameProblem);
+          continue;
+        }
+        if (seen.has(game!.id)) {
+          problems.push(`${game!.label} is picked twice.`);
+          continue;
+        }
+        seen.add(game!.id);
+        const line = pick.line ?? game!.overUnder;
+        if (line === null) {
+          problems.push(`${game!.label} has no over/under yet; pass the line you're picking against.`);
+          continue;
+        }
+        rows.push({
+          sport: "nfl",
+          event_id: game!.id,
+          pick: pick.pick,
+          line,
+          probability: Math.round(pick.probability * 100) / 100,
+          note: pick.note.trim(),
+          model: model ?? connectedModel(),
+        });
+      }
+      if (problems.length > 0) return { saved: false, problems };
+
+      await saveTotalPredictions(rows);
+      return {
+        saved: true,
+        week: scores.week,
+        picks: rows.map((r) => ({ matchup: games.get(r.event_id)!.label, pick: r.pick, line: r.line, probability: r.probability })),
+        scores_url: `${BOARD_URL}/scores?week=${scores.week}`,
       };
     }),
 );
