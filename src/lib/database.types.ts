@@ -438,6 +438,7 @@ export type Database = {
           note: string | null
           player_name: string
           probability: number
+          sources: Json
           sport: string
           team_abbr: string
         }
@@ -451,6 +452,7 @@ export type Database = {
           note?: string | null
           player_name: string
           probability: number
+          sources?: Json
           sport: string
           team_abbr: string
         }
@@ -464,6 +466,7 @@ export type Database = {
           note?: string | null
           player_name?: string
           probability?: number
+          sources?: Json
           sport?: string
           team_abbr?: string
         }
@@ -479,6 +482,7 @@ export type Database = {
           note: string | null
           pick: string
           probability: number
+          sources: Json
           sport: string
         }
         Insert: {
@@ -490,6 +494,7 @@ export type Database = {
           note?: string | null
           pick: string
           probability: number
+          sources?: Json
           sport: string
         }
         Update: {
@@ -501,6 +506,7 @@ export type Database = {
           note?: string | null
           pick?: string
           probability?: number
+          sources?: Json
           sport?: string
         }
         Relationships: []

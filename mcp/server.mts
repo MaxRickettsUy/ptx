@@ -33,6 +33,8 @@ import {
   type PlayerList,
 } from "../src/lib/db";
 import {
+  gameLogUrl,
+  gameUrl,
   getAthletePosition,
   getGameLog,
   getGameStats,
@@ -42,6 +44,8 @@ import {
   getTeams,
   getWeekScores,
   searchPlayers,
+  teamInjuriesUrl,
+  teamScheduleUrl,
   type Game,
   type ScoreGame,
 } from "../src/lib/espn";
@@ -96,6 +100,25 @@ async function findGame(eventId: string, sport: Sport): Promise<Game> {
 
 const sportInput = z.enum(SPORTS).describe("nfl or nba");
 
+// The research tools say which page their data comes from (as `source`, or `source_url` per item), so a
+// pick saved to the Scores page can cite them on the back of its card.
+const sourcesInput = z
+  .array(
+    z.object({
+      title: z.string().trim().min(1).max(80).describe("What the page is, e.g. \"Chuba Hubbard game log\" or \"Panthers injury report\"; the card shows the site beside it"),
+      url: z
+        .string()
+        .url()
+        .refine((u) => /^https?:\/\//i.test(u), "Use an http(s) link")
+        .describe("The source or source_url a research tool returned"),
+    }),
+  )
+  .min(1)
+  .max(6)
+  .describe(
+    "The pages the note's evidence came from, shown on the back of the pick's card: the source or source_url each research tool you relied on returned (game logs, injury reports, the game page for its line, team schedules). Cite only links a tool gave you.",
+  );
+
 // What a leg's market has to satisfy beyond its schema: shared by save_parlay and update_leg.
 function marketProblem(leg: { sport: Sport; stat: StatKey; period: PeriodKey; line: number; player_name: string }): string | null {
   if (STATS[leg.stat].sport !== leg.sport) return `${leg.player_name}: ${leg.stat} is not tracked for the ${leg.sport.toUpperCase()}.`;
@@ -111,7 +134,7 @@ server.registerTool(
   "get_schedule",
   {
     description:
-      "List games with their event ids, start times and status: an NFL week (defaults to the current week) or an NBA day (defaults to today). Call this first to get the event_id every leg needs. NFL games also carry the book's lines (DraftKings via ESPN): the over/under, the spread as the favourite gives it, and each team's implied points, which split the total by the spread. Implied points are the best quick guide to which offenses should score, so lean on them for touchdown and volume props.",
+      "List games with their event ids, start times and status: an NFL week (defaults to the current week) or an NBA day (defaults to today). Call this first to get the event_id every leg needs. NFL games also carry the book's lines (DraftKings via ESPN): the over/under, the spread as the favourite gives it, and each team's implied points, which split the total by the spread. Implied points are the best quick guide to which offenses should score, so lean on them for touchdown and volume props. Each NFL game's source_url is its ESPN page, where those lines are shown.",
     inputSchema: {
       sport: sportInput,
       week: z.number().int().min(1).max(18).optional().describe("NFL only: regular-season week. Omit for the current week."),
@@ -135,6 +158,7 @@ server.registerTool(
             status: g.detail,
             state: g.state,
             ...gameLines(g),
+            source_url: gameUrl(g.id, "nfl"),
           })),
           ...(scores.totalsProblem && { problems: [scores.totalsProblem] }),
         };
@@ -179,7 +203,11 @@ server.registerTool(
       "Current injury report for a team (NFL skill positions, or every NBA player), with status and the latest note.",
     inputSchema: { sport: sportInput, team: z.string().describe("Team abbreviation such as KC or DEN, or a team name") },
   },
-  ({ sport, team }) => respond(() => getInjuries(team, sport)),
+  ({ sport, team }) =>
+    respond(async () => {
+      const report = await getInjuries(team, sport);
+      return { ...report, source: { title: `${report.team} injury report`, url: teamInjuriesUrl(report.team, sport) } };
+    }),
 );
 
 // The book's lines for a game: "KC -1.5" for the spread, and each side's implied points.
@@ -215,7 +243,11 @@ server.registerTool(
     },
   },
   ({ sport, athlete_id, stat, direction, line, opponent, season }) =>
-    respond(() => getHitRate({ sport, athleteId: athlete_id, stat, direction, line, opponent, season })),
+    respond(async () => {
+      const rate = await getHitRate({ sport, athleteId: athlete_id, stat, direction, line, opponent, season });
+      const url = gameLogUrl(athlete_id, sport);
+      return url ? { ...rate, source: { title: "Game log", url } } : rate;
+    }),
 );
 
 server.registerTool(
@@ -246,14 +278,16 @@ server.registerTool(
       });
       const ranked_by = Object.fromEntries(positions.map((p) => [p, RANKED_BY[p].label]));
       const problems = report.problems.length ? { problems: report.problems } : {};
+      // Worked out here from ESPN's box scores; the Stats page shows the same table.
+      const source = { title: "Defense vs position, from ESPN box scores", url: `${BOARD_URL}/stats` };
 
       if (team) {
         const d = report.defenses.find((x) => x.abbr === team.toUpperCase());
         if (!d) return { problems: [`No defense "${team}". Use an abbreviation such as ${report.defenses.slice(0, 4).map((x) => x.abbr).join(", ")}.`] };
-        return { through_week: report.throughWeek, ranked_by, ...view(d), ...problems };
+        return { through_week: report.throughWeek, ranked_by, ...view(d), source, ...problems };
       }
       const defenses = [...report.defenses].sort((a, b) => a.positions[position!].season.rank - b.positions[position!].season.rank);
-      return { through_week: report.throughWeek, ranked_by, defenses: defenses.map(view), ...problems };
+      return { through_week: report.throughWeek, ranked_by, defenses: defenses.map(view), source, ...problems };
     }),
 );
 
@@ -273,7 +307,12 @@ server.registerTool(
         .describe("Season year, e.g. 2025. Omit for the current season. ESPN names an NBA season by the year it ends: 2026-27 is 2027."),
     },
   },
-  ({ sport, athlete_id, last_n, season }) => respond(() => getGameLog(athlete_id, sport, { lastN: last_n, season })),
+  ({ sport, athlete_id, last_n, season }) =>
+    respond(async () => {
+      const log = await getGameLog(athlete_id, sport, { lastN: last_n, season });
+      const url = gameLogUrl(athlete_id, sport);
+      return url ? { ...log, source: { title: "Game log", url } } : log;
+    }),
 );
 
 const markets = SPORTS.map(
@@ -736,7 +775,7 @@ server.registerTool(
   "get_team_scoring",
   {
     description:
-      "NFL teams' scoring this season from every final game: points scored and allowed per game, the same over their last four games with each of those scores, and how their games have gone against the closing over/under. Use it to judge a game total. Pass teams to limit it to those teams.",
+      "NFL teams' scoring this season from every final game: points scored and allowed per game, the same over their last four games with each of those scores, and how their games have gone against the closing over/under. Use it to judge a game total. Pass teams to limit it to those teams. Each team's source_url is its ESPN schedule page, which lists those results.",
     inputSchema: {
       teams: z.array(z.string()).max(32).optional().describe("Team abbreviations such as KC or DEN; omit for all 32"),
     },
@@ -772,6 +811,7 @@ server.registerTool(
           const withLine = games.filter((g) => g.line !== null);
           return {
             team: abbr,
+            source_url: teamScheduleUrl(abbr, "nfl"),
             games: games.length,
             scored_per_game: perGame(sum(games, "scored"), games.length),
             allowed_per_game: perGame(sum(games, "allowed"), games.length),
@@ -820,6 +860,7 @@ server.registerTool(
             points_so_far: g.state === "pre" ? null : g.total,
             probability: t.probability,
             note: t.note,
+            sources: t.sources,
             model: t.model,
             status: t.status,
           };
@@ -843,6 +884,7 @@ server.registerTool(
                 game: p.game,
                 probability: p.probability,
                 note: p.note,
+                sources: p.sources,
                 model: p.model,
                 status: p.status,
                 result: p.result,
@@ -877,6 +919,7 @@ server.registerTool(
             team: z.string().describe("The player's team abbreviation, e.g. KC"),
             probability: z.number().gt(0).lt(1).describe("Your honest chance the pick hits, 0 to 1, e.g. 0.38"),
             note: z.string().min(1).describe("One sentence of evidence behind the pick, shown on its card"),
+            sources: sourcesInput,
           }),
         )
         .max(40),
@@ -923,6 +966,7 @@ server.registerTool(
           team_abbr: team,
           probability: Math.round(pick.probability * 100) / 100,
           note: pick.note.trim(),
+          sources: pick.sources,
           model: model ?? connectedModel(),
         });
       }
@@ -962,6 +1006,7 @@ server.registerTool(
               .describe("The total you're picking against. Omit to use the game's current over/under from get_schedule."),
             probability: z.number().min(0.5).lt(1).describe("Your honest chance the pick is right, 0.5 to 1, e.g. 0.56"),
             note: z.string().min(1).describe("One sentence of evidence behind the pick, shown on the game card"),
+            sources: sourcesInput,
           }),
         )
         .min(1)
@@ -1000,6 +1045,7 @@ server.registerTool(
           line,
           probability: Math.round(pick.probability * 100) / 100,
           note: pick.note.trim(),
+          sources: pick.sources,
           model: model ?? connectedModel(),
         });
       }

@@ -59,9 +59,21 @@ Each pick's note is one sentence of evidence, shown on its card. Use numbers and
 
 Don't mention the probability or your own name in it.
 
+## Sources
+
+Every pick also carries `sources`: the pages its note's evidence came from, listed on the back of its card (a click flips it). The research tools say where their data comes from, so cite those and nothing else:
+
+- `get_player_game_log` and `get_hit_rate`: `source`, the player's ESPN game log. Title it with his name ("Chuba Hubbard game log").
+- `get_injuries`: `source`, the team's ESPN injury report ("Saints injury report"). Cite it whenever the note leans on an injury or a starter change.
+- `get_schedule`: each game's `source_url`, its ESPN game page, where the line and implied points come from ("NO @ CAR line").
+- `get_team_scoring`: each team's `source_url`, its ESPN schedule with every result ("Saints schedule and results").
+- `get_defense_vs_position`: `source`, the Stats page's defense table ("Saints defense vs RBs").
+
+Give each pick the two to four that back its note, most important first. Never cite a page a tool didn't hand you, and never make up a URL: the card links straight to it. The card shows the site beside each title, so leave "ESPN" out of titles.
+
 ## Saving
 
-Save each market in one call: `save_predictions` once for `first_td` and once for `two_plus_td`, and `save_total_predictions` once with every game. Use event ids and athlete ids exactly as the tools return them; the tools check that each player is on his team's roster and each game hasn't kicked off. If a save returns `saved: false`, fix the listed problems and try again.
+Save each market in one call: `save_predictions` once for `first_td` and once for `two_plus_td`, and `save_total_predictions` once with every game. Use event ids and athlete ids exactly as the tools return them, and give every pick its `sources`; the tools check that each player is on his team's roster and each game hasn't kicked off. If a save returns `saved: false`, fix the listed problems and try again.
 
 - **A full run** for the week: pass `replace_week: true` to `save_predictions`. It deletes your earlier picks in that market for the games that haven't kicked off, so stale picks from an earlier run don't linger. Total picks always replace your earlier pick on the same game.
 - **Updating a few games** (injury news, a late line move): leave out `replace_week`, and only send the games you're changing. For first TD, a new player in a game doesn't remove the old pick, so re-save the whole week's first-TD picks with `replace_week: true` instead.

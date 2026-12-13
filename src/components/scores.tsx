@@ -1,10 +1,10 @@
 "use client";
 
-import { ChevronLeft, ChevronRight, Circle, CircleCheck, CircleX } from "lucide-react";
+import { ChevronLeft, ChevronRight, Circle, CircleCheck, CircleX, ExternalLink, RotateCcw } from "lucide-react";
 import Link from "next/link";
 import { SiClaude } from "react-icons/si";
 import { useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { PageHeader, PanelHeader, SectionNav } from "@/components/section-nav";
 import { Badge } from "@/components/ui/badge";
 import { PlayerLink } from "@/components/player-link";
@@ -328,44 +328,55 @@ function Predictions({ id, title, predictions }: { id: string; title: string; pr
       </h2>
       <ul className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {predictions.map((p) => (
-          <li key={p.id} className="grid gap-2 rounded-xl border bg-card px-4 py-3">
-            <div className="flex items-center gap-3">
-              {/* ESPN's CDN headshot; a missing one hides itself. */}
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={p.headshot ?? ""}
-                alt=""
-                width={40}
-                height={40}
-                onError={(e) => (e.currentTarget.style.visibility = "hidden")}
-                className="size-10 shrink-0 rounded-full bg-secondary object-cover"
-              />
-              <span className="grid min-w-0 flex-1 gap-0.5">
-                <PlayerLink href={p.espnUrl} className="truncate type-caption font-semibold">
-                  {p.name}
-                </PlayerLink>
-                <span className="flex items-center gap-1.5 type-fine text-muted-foreground">
+          <li key={p.id} className="min-w-0">
+            <FlipCard label={`${p.name}, ${title}`} back={<PredictionBack prediction={p} />}>
+              <div className="flex h-full flex-col gap-2 rounded-xl border bg-card px-4 py-3">
+                <div className="flex items-center gap-3">
+                  {/* ESPN's CDN headshot; a missing one hides itself. */}
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
-                    src={`/team-logos/nfl/${p.team.toLowerCase()}.png`}
+                    src={p.headshot ?? ""}
                     alt=""
-                    width={14}
-                    height={14}
-                    onError={(e) => (e.currentTarget.hidden = true)}
-                    className="size-3.5 object-contain"
+                    width={40}
+                    height={40}
+                    onError={(e) => (e.currentTarget.style.visibility = "hidden")}
+                    className="size-10 shrink-0 rounded-full bg-secondary object-cover"
                   />
-                  <span className="truncate">{p.game}</span>
-                </span>
-              </span>
-              {p.model === "claude" && <SiClaude role="img" aria-label="Claude's pick" className="size-4 shrink-0 self-start text-[#D97757]" />}
-            </div>
-            {p.note && <p className="line-clamp-2 type-fine text-muted-foreground">{p.note}</p>}
-            <div className="flex items-center justify-between gap-3 border-t pt-2 type-fine tabular-nums">
-              <span className="text-muted-foreground">
-                Chance <span className="font-semibold text-foreground">{Math.round(p.probability * 100)}%</span>
-              </span>
-              <PickMark prediction={p} />
-            </div>
+                  <span className="grid min-w-0 flex-1 gap-0.5">
+                    <PlayerLink href={p.espnUrl} className="truncate type-caption font-semibold">
+                      {p.name}
+                    </PlayerLink>
+                    <span className="flex items-center gap-1.5 type-fine text-muted-foreground">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={`/team-logos/nfl/${p.team.toLowerCase()}.png`}
+                        alt=""
+                        width={14}
+                        height={14}
+                        onError={(e) => (e.currentTarget.hidden = true)}
+                        className="size-3.5 object-contain"
+                      />
+                      <span className="truncate">{p.game}</span>
+                    </span>
+                  </span>
+                  {p.model === "claude" && <SiClaude role="img" aria-label="Claude's pick" className="size-4 shrink-0 self-start text-[#D97757]" />}
+                </div>
+                {p.note && (
+                  <p title={p.note} className="line-clamp-2 type-fine text-muted-foreground">
+                    {p.note}
+                  </p>
+                )}
+                <div className="mt-auto flex items-center justify-between gap-3 border-t pt-2 type-fine tabular-nums">
+                  <span className="flex shrink-0 items-center gap-2 text-muted-foreground">
+                    <span>
+                      Chance <span className="font-semibold text-foreground">{Math.round(p.probability * 100)}%</span>
+                    </span>
+                    <FlipToggle />
+                  </span>
+                  <PickMark prediction={p} />
+                </div>
+              </div>
+            </FlipCard>
           </li>
         ))}
       </ul>
@@ -547,9 +558,12 @@ function TotalPickLine({ pick }: { pick: TotalPick }) {
         <span className="font-semibold capitalize">{pick.pick}</span> <span className="tabular-nums">{pick.line}</span>
         <span className="text-muted-foreground tabular-nums"> · {Math.round(pick.probability * 100)}%</span>
       </span>
-      <span className={cn("ml-auto flex shrink-0 items-center gap-1", mark.className)}>
-        {pick.status === "push" && "Push"}
-        <mark.Icon role="img" aria-label={mark.label} className="size-3.5" />
+      <span className="ml-auto flex shrink-0 items-center gap-2">
+        <FlipToggle />
+        <span className={cn("flex items-center gap-1", mark.className)}>
+          {pick.status === "push" && "Push"}
+          <mark.Icon role="img" aria-label={mark.label} className="size-3.5" />
+        </span>
       </span>
     </div>
   );
@@ -599,10 +613,10 @@ function GameCard({ game, firstTd, pick }: { game: ScoreGame; firstTd?: FirstTdS
     );
   };
 
-  return (
+  const card = (
     <article
       aria-label={`${game.away.abbr} at ${game.home.abbr}`}
-      className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2 rounded-xl border bg-card px-4 py-3 type-caption"
+      className="grid h-full min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-2 rounded-xl border bg-card px-4 py-3 type-caption"
     >
       {/* Kickoff or the game clock, and the line, lead the card. */}
       <div className="flex items-center justify-between gap-3 border-b pb-2 type-fine tabular-nums">
@@ -632,5 +646,164 @@ function GameCard({ game, firstTd, pick }: { game: ScoreGame; firstTd?: FirstTdS
       <FirstTdLine game={game} scorer={firstTd} />
       {pick && <TotalPickLine pick={pick} />}
     </article>
+  );
+  // Only a card with a pick has anything on its back.
+  if (!pick) return card;
+  return (
+    <FlipCard label={`${game.away.abbr} at ${game.home.abbr} over/under pick`} back={<TotalPickBack pick={pick} />}>
+      {card}
+    </FlipCard>
+  );
+}
+
+// A card that turns over to show its back: where a pick's evidence came from. Clicking anywhere on
+// it flips it, except on its links and buttons, or when the click ends a text selection; FlipToggle
+// is the keyboard way in. The front sets the card's height and the back fits inside it (scrolling
+// if it must), so flipping never reflows the grid. The face turned away is inert, so neither
+// tabbing nor a screen reader lands on it.
+const FlipContext = createContext<(() => void) | null>(null);
+
+function FlipCard({ label, back, children }: { label: string; back: ReactNode; children: ReactNode }) {
+  const [flipped, setFlipped] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+
+  // Flipping by the button moves focus to the button on the other face, which is about to be the one showing.
+  const toggle = useCallback(() => {
+    setFlipped((was) => {
+      requestAnimationFrame(() =>
+        root.current
+          ?.querySelector<HTMLElement>(`[data-face="${was ? "front" : "back"}"] [data-flip-toggle]`)
+          ?.focus({ preventScroll: true }),
+      );
+      return !was;
+    });
+  }, []);
+
+  const onClick = (e: MouseEvent) => {
+    if ((e.target as Element).closest("a, button")) return;
+    if (window.getSelection()?.toString()) return;
+    setFlipped((was) => !was);
+  };
+
+  return (
+    <FlipContext.Provider value={toggle}>
+      <div ref={root} role="group" aria-label={label} onClick={onClick} className="h-full cursor-pointer perspective-distant">
+        <div
+          className={cn(
+            "relative h-full transition-transform duration-500 ease-out transform-3d motion-reduce:transition-none",
+            flipped && "rotate-y-180",
+          )}
+        >
+          <div data-face="front" inert={flipped} className="h-full min-w-0 backface-hidden">
+            {children}
+          </div>
+          <div data-face="back" inert={!flipped} className="absolute inset-0 min-w-0 rotate-y-180 backface-hidden">
+            {back}
+          </div>
+        </div>
+      </div>
+    </FlipContext.Provider>
+  );
+}
+
+// Turns the card over: "Sources" on the front, "Back" on the back. Each face keeps its own label, so
+// the one turning away doesn't change mid-flip.
+function FlipToggle({ back = false }: { back?: boolean }) {
+  const toggle = useContext(FlipContext);
+  if (!toggle) return null;
+  return (
+    <button
+      type="button"
+      data-flip-toggle
+      onClick={toggle}
+      className="flex items-center gap-1 rounded-sm text-muted-foreground underline-offset-2 transition-colors hover:text-foreground hover:underline focus-visible:outline-2 focus-visible:outline-ring"
+    >
+      {back ? (
+        <>
+          <RotateCcw aria-hidden className="size-3" />
+          Back
+        </>
+      ) : (
+        "Sources"
+      )}
+    </button>
+  );
+}
+
+// The back of a card: which pick it is, its note when the front doesn't show it, and the pages its
+// evidence came from.
+function CardBack({ heading, note, sources }: { heading: ReactNode; note?: string | null; sources: PickSource[] }) {
+  return (
+    <div className="flex h-full flex-col gap-2 overflow-y-auto overscroll-contain rounded-xl border bg-card px-4 py-3 type-fine">
+      <div className="flex min-w-0 items-center gap-1.5 text-muted-foreground">
+        <SiClaude aria-hidden className="size-3.5 shrink-0 text-[#D97757]" />
+        <span className="min-w-0 flex-1 truncate">{heading}</span>
+        <FlipToggle back />
+      </div>
+      {note && <p>{note}</p>}
+      {sources.length > 0 ? (
+        <ul className="grid gap-1 border-t pt-2">
+          {sources.map((source) => (
+            <li key={`${source.url} ${source.title}`} className="min-w-0">
+              <a
+                href={source.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex min-w-0 items-center gap-1.5 underline-offset-2 hover:underline"
+              >
+                <ExternalLink aria-hidden className="size-3 shrink-0 text-muted-foreground" />
+                <span className="min-w-0 truncate">{source.title}</span>
+                <span className="ml-auto shrink-0 text-muted-foreground">{siteName(source.url)}</span>
+              </a>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="border-t pt-2 text-muted-foreground">No sources were saved with this pick.</p>
+      )}
+    </div>
+  );
+}
+
+type PickSource = Prediction["sources"][number];
+
+// "espn.com" for https://www.espn.com/nfl/...
+function siteName(url: string): string {
+  try {
+    return new URL(url).hostname.replace(/^www\./, "");
+  } catch {
+    return "";
+  }
+}
+
+const MARKET_LABELS: Record<Prediction["market"], string> = { two_plus_td: "2+ TDs", first_td: "First TD" };
+
+function PredictionBack({ prediction: p }: { prediction: Prediction }) {
+  return (
+    <CardBack
+      heading={
+        <>
+          <span className="font-semibold text-foreground">{p.name}</span> · {MARKET_LABELS[p.market]}
+        </>
+      }
+      sources={p.sources}
+    />
+  );
+}
+
+function TotalPickBack({ pick }: { pick: TotalPick }) {
+  return (
+    <CardBack
+      heading={
+        <>
+          <span className="font-semibold text-foreground">
+            <span className="capitalize">{pick.pick}</span> {pick.line}
+          </span>{" "}
+          · {Math.round(pick.probability * 100)}%
+        </>
+      }
+      note={pick.note}
+      sources={pick.sources}
+    />
   );
 }

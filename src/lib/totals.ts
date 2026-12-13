@@ -1,4 +1,4 @@
-import { listGameTotals, listTotalPredictions, saveGameTotals, type GameTotalRow } from "./db";
+import { listGameTotals, listTotalPredictions, saveGameTotals, type GameTotalRow, type PickSource } from "./db";
 import { getClosingLine, type ScoreGame, type WeekScores } from "./espn";
 import type { Direction } from "./grade";
 import { isModel, type Model } from "./labels";
@@ -61,6 +61,8 @@ export type TotalPick = {
   line: number;
   probability: number;
   note: string | null;
+  /** The pages the note's evidence came from, shown on the back of the game card. */
+  sources: PickSource[];
   model: Model | null;
   /** Pending before kickoff and live until decided. Points only go up, so an over can hit (and an under miss) mid-game. */
   status: "pending" | "live" | "hit" | "missed" | "push";
@@ -77,7 +79,7 @@ export async function getTotalPicks(games: ScoreGame[]): Promise<Record<string, 
       if (game.state !== "pre" && game.total > row.line) status = row.pick === "over" ? "hit" : "missed";
       else if (game.state === "post") status = game.total === row.line ? "push" : row.pick === "under" ? "hit" : "missed";
       const model = isModel(row.model) ? row.model : null;
-      return [row.event_id, { id: row.id, pick: row.pick, line: row.line, probability: row.probability, note: row.note, model, status }];
+      return [row.event_id, { id: row.id, pick: row.pick, line: row.line, probability: row.probability, note: row.note, sources: row.sources, model, status }];
     }),
   );
 }

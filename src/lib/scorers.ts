@@ -1,4 +1,4 @@
-import { listPredictions } from "./db";
+import { listPredictions, type PickSource } from "./db";
 import { getFirstTouchdown, getGameStats, headshotUrl, playerUrl, type ScoreGame } from "./espn";
 import { isModel, type Model } from "./labels";
 
@@ -71,6 +71,8 @@ export type Prediction = {
   game: string;
   probability: number;
   note: string | null;
+  /** The pages the note's evidence came from, shown on the back of the card. */
+  sources: PickSource[];
   model: Model | null;
   /** What happened so far, once the game has started: "1 TD" for a 2+ pick, the first scorer's name for a first-TD pick. */
   result: string | null;
@@ -132,6 +134,7 @@ export async function getPredictions(
         game: game.label,
         probability: row.probability,
         note: row.note,
+        sources: row.sources,
         model: isModel(row.model) ? row.model : null,
         result,
         status,

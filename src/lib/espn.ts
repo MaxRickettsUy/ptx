@@ -118,6 +118,29 @@ export function playerUrl(athleteId: string, sport: Sport): string | null {
   return `https://www.espn.com/${sport}/player/_/id/${athleteId}`;
 }
 
+// Pages on espn.com behind the API data the research tools return, for citing a pick's sources.
+
+/** The player's game log page, or null for an id that isn't ESPN's. */
+export function gameLogUrl(athleteId: string, sport: Sport): string | null {
+  if (!/^\d+$/.test(athleteId)) return null;
+  return `https://www.espn.com/${sport}/player/gamelog/_/id/${athleteId}`;
+}
+
+/** The game's page, which carries its odds before kickoff and its box score after. */
+export function gameUrl(eventId: string, sport: Sport): string {
+  return `https://www.espn.com/${sport}/game/_/gameId/${encodeURIComponent(eventId)}`;
+}
+
+/** A team's injury report page. */
+export function teamInjuriesUrl(abbr: string, sport: Sport): string {
+  return `https://www.espn.com/${sport}/team/injuries/_/name/${encodeURIComponent(abbr.toLowerCase())}`;
+}
+
+/** A team's schedule page, with every result this season. */
+export function teamScheduleUrl(abbr: string, sport: Sport): string {
+  return `https://www.espn.com/${sport}/team/schedule/_/name/${encodeURIComponent(abbr.toLowerCase())}`;
+}
+
 export function headshotUrl(athleteId: string, sport: Sport, size = 96): string | null {
   if (!/^\d+$/.test(athleteId)) return null;
   return `https://a.espncdn.com/combiner/i?img=/i/headshots/${sport}/players/full/${athleteId}.png&w=${size}&h=${size}&scale=crop`;

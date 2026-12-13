@@ -461,6 +461,18 @@ export async function saveDefenseAllowed(rows: DefenseAllowedRow[]): Promise<voi
   if (error) throw new Error(error.message);
 }
 
+/** A page a pick's evidence came from, shown on the back of its card. */
+export type PickSource = { title: string; url: string };
+
+// sources is free-form jsonb, so only well-formed http(s) links make it out.
+function readSources(value: unknown): PickSource[] {
+  if (!Array.isArray(value)) return [];
+  return value.filter(
+    (s): s is PickSource =>
+      typeof s?.title === "string" && typeof s?.url === "string" && /^https?:\/\//i.test(s.url),
+  );
+}
+
 export type PredictionRow = {
   id: string;
   sport: Sport;
@@ -471,6 +483,7 @@ export type PredictionRow = {
   team_abbr: string;
   probability: number;
   note: string | null;
+  sources: PickSource[];
   model: string;
 };
 
@@ -479,11 +492,16 @@ export async function listPredictions(eventIds: string[]): Promise<PredictionRow
   if (eventIds.length === 0) return [];
   const { data, error } = await db()
     .from("predictions")
-    .select("id, sport, market, event_id, athlete_id, player_name, team_abbr, probability, note, model")
+    .select("id, sport, market, event_id, athlete_id, player_name, team_abbr, probability, note, sources, model")
     .in("event_id", eventIds)
     .order("probability", { ascending: false });
   if (error) throw new Error(error.message);
-  return (data as PredictionRow[]).map((row) => ({ ...row, probability: Number(row.probability) }));
+  return data.map((row) => ({
+    ...row,
+    sport: row.sport as Sport,
+    probability: Number(row.probability),
+    sources: readSources(row.sources),
+  }));
 }
 
 export type TotalPredictionRow = {
@@ -493,6 +511,7 @@ export type TotalPredictionRow = {
   line: number;
   probability: number;
   note: string | null;
+  sources: PickSource[];
   model: string;
 };
 
@@ -501,10 +520,16 @@ export async function listTotalPredictions(eventIds: string[]): Promise<TotalPre
   if (eventIds.length === 0) return [];
   const { data, error } = await db()
     .from("total_predictions")
-    .select("id, event_id, pick, line, probability, note, model")
+    .select("id, event_id, pick, line, probability, note, sources, model")
     .in("event_id", eventIds);
   if (error) throw new Error(error.message);
-  return (data as TotalPredictionRow[]).map((row) => ({ ...row, line: Number(row.line), probability: Number(row.probability) }));
+  return data.map((row) => ({
+    ...row,
+    pick: row.pick as Direction,
+    line: Number(row.line),
+    probability: Number(row.probability),
+    sources: readSources(row.sources),
+  }));
 }
 
 export type NewPrediction = Omit<PredictionRow, "id">;
