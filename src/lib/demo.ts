@@ -45,6 +45,7 @@ export function demoGameStats(eventId: string, now: Date): GameStats {
       week: null,
       state: "in",
       detail: `${clock} - ${ORDINALS[quarter]}`,
+      period: quarter + 1,
       home: { id: "demo-home", abbr: "HME", score: Math.floor(24 * progress) },
       away: { id: "demo-away", abbr: "AWY", score: Math.floor(20 * progress) },
     },

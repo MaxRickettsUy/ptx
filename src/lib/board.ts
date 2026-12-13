@@ -50,6 +50,8 @@ export type BoardLeg = {
     date: string;
     state: GameState;
     detail: string;
+    /** The period being played, from the scoreboard: 1 to 4, then 5 and up for overtime. */
+    period: number | null;
     score: string | null;
   };
 };
@@ -207,7 +209,7 @@ export async function getBoard(): Promise<Board> {
               return { value, status: gradeLeg({ direction: leg.direction, line, value, state: "post", monotonic: true }) };
             }) ?? null,
           status: leg.result,
-          game: { label: leg.game_label, date: leg.game_date, state: "post", detail: "Final", score: null },
+          game: { label: leg.game_label, date: leg.game_date, state: "post", detail: "Final", period: null, score: null },
         };
       }
 
@@ -218,7 +220,7 @@ export async function getBoard(): Promise<Board> {
           ...base,
           value: 0,
           status: "pending",
-          game: { label: leg.game_label, date: leg.game_date, state: "pre", detail: game ? "Unknown market" : "No data", score: null },
+          game: { label: leg.game_label, date: leg.game_date, state: "pre", detail: game ? "Unknown market" : "No data", period: null, score: null },
         };
       }
 
@@ -289,7 +291,7 @@ export async function getBoard(): Promise<Board> {
         value,
         quarters,
         status,
-        game: { label: game.label, date: game.date, state: game.state, detail: game.detail, score: score(game) },
+        game: { label: game.label, date: game.date, state: game.state, detail: game.detail, period: game.period, score: score(game) },
       };
     });
     // A voided leg still shows (and stores) how its player did, but counts as void. Its own result

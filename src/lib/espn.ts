@@ -27,6 +27,8 @@ export type Game = {
   week: number | null;
   state: GameState;
   detail: string;
+  /** The period being played (or last played): 1 to 4, then 5 and up for overtime. Null before kickoff. */
+  period: number | null;
   home: TeamSide;
   away: TeamSide;
 };
@@ -97,6 +99,7 @@ function toGame(competition: any, week: number | null): Game {
     week,
     state: (type.state as GameState) ?? "pre",
     detail: type.shortDetail ?? type.description ?? "",
+    period: type.state === "pre" ? null : num(competition.status?.period) || null,
     home,
     away,
   };
