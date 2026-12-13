@@ -7,6 +7,7 @@ import { useSearchParams } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { PageHeader, PanelHeader, SectionNav } from "@/components/section-nav";
 import { Badge } from "@/components/ui/badge";
+import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { PlayerLink } from "@/components/player-link";
 import {
   Sidebar,
@@ -365,11 +366,7 @@ function Predictions({ id, title, predictions: unsorted }: { id: string; title: 
                   </span>
                   {p.model === "claude" && <SiClaude role="img" aria-label="Claude's pick" className="size-4 shrink-0 self-start text-[#D97757]" />}
                 </div>
-                {p.note && (
-                  <p title={p.note} className="line-clamp-2 type-fine text-muted-foreground">
-                    {p.note}
-                  </p>
-                )}
+                {p.note && <PredictionDialog prediction={p} />}
                 <div className="mt-auto flex items-center justify-between gap-3 border-t pt-2 type-fine tabular-nums">
                   <span className="flex shrink-0 items-center gap-2 text-muted-foreground">
                     <span>
@@ -385,6 +382,68 @@ function Predictions({ id, title, predictions: unsorted }: { id: string; title: 
         ))}
       </ul>
     </section>
+  );
+}
+
+// The card's note, cut to two lines, opens the whole card in a dialog: the player, the full note,
+// how the pick stands and its sources.
+function PredictionDialog({ prediction: p }: { prediction: Prediction }) {
+  return (
+    <Dialog>
+      <DialogTrigger
+        render={
+          <button
+            type="button"
+            className="line-clamp-2 cursor-pointer rounded-sm text-left type-fine text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+          />
+        }
+      >
+        {p.note}
+      </DialogTrigger>
+      <DialogContent className="gap-4">
+        <div className="flex items-center gap-3 pr-8">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={p.headshot ?? ""}
+            alt=""
+            width={56}
+            height={56}
+            onError={(e) => (e.currentTarget.style.visibility = "hidden")}
+            className="size-14 shrink-0 rounded-full bg-secondary object-cover"
+          />
+          <div className="grid min-w-0 gap-1">
+            <DialogTitle className="flex min-w-0 items-center gap-2">
+              <PlayerLink href={p.espnUrl} className="truncate">
+                {p.name}
+              </PlayerLink>
+              {p.model === "claude" && <SiClaude role="img" aria-label="Claude's pick" className="size-4 shrink-0 text-[#D97757]" />}
+            </DialogTitle>
+            <span className="flex min-w-0 items-center gap-1.5 type-fine text-muted-foreground">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={`/team-logos/nfl/${p.team.toLowerCase()}.png`}
+                alt=""
+                width={14}
+                height={14}
+                onError={(e) => (e.currentTarget.hidden = true)}
+                className="size-3.5 object-contain"
+              />
+              <span className="truncate">
+                {p.game} · {MARKET_LABELS[p.market]}
+              </span>
+            </span>
+          </div>
+        </div>
+        <DialogDescription className="text-foreground">{p.note}</DialogDescription>
+        <div className="flex items-center justify-between gap-3 border-t pt-3 type-fine tabular-nums">
+          <span className="text-muted-foreground">
+            Chance <span className="font-semibold text-foreground">{Math.round(p.probability * 100)}%</span>
+          </span>
+          <PickMark prediction={p} />
+        </div>
+        <SourceList sources={p.sources} />
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -684,6 +743,8 @@ function FlipCard({ label, back, children }: { label: string; back: ReactNode; c
   }, []);
 
   const onClick = (e: MouseEvent) => {
+    // A dialog opened from the card is portaled out of it, but its clicks still bubble here through React.
+    if (!e.currentTarget.contains(e.target as Node)) return;
     if ((e.target as Element).closest("a, button")) return;
     if (window.getSelection()?.toString()) return;
     setFlipped((was) => !was);
@@ -745,27 +806,31 @@ function CardBack({ heading, note, sources }: { heading: ReactNode; note?: strin
         <FlipToggle back />
       </div>
       {note && <p>{note}</p>}
-      {sources.length > 0 ? (
-        <ul className="grid gap-1 border-t pt-2">
-          {sources.map((source) => (
-            <li key={`${source.url} ${source.title}`} className="min-w-0">
-              <a
-                href={source.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="flex min-w-0 items-center gap-1.5 underline-offset-2 hover:underline"
-              >
-                <ExternalLink aria-hidden className="size-3 shrink-0 text-muted-foreground" />
-                <span className="min-w-0 truncate">{source.title}</span>
-                <span className="ml-auto shrink-0 text-muted-foreground">{siteName(source.url)}</span>
-              </a>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p className="border-t pt-2 text-muted-foreground">No sources were saved with this pick.</p>
-      )}
+      <SourceList sources={sources} />
     </div>
+  );
+}
+
+// The pages a pick's evidence came from, or a line saying it has none.
+function SourceList({ sources }: { sources: PickSource[] }) {
+  if (sources.length === 0) return <p className="border-t pt-2 type-fine text-muted-foreground">No sources were saved with this pick.</p>;
+  return (
+    <ul className="grid gap-1 border-t pt-2 type-fine">
+      {sources.map((source) => (
+        <li key={`${source.url} ${source.title}`} className="min-w-0">
+          <a
+            href={source.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="flex min-w-0 items-center gap-1.5 underline-offset-2 hover:underline"
+          >
+            <ExternalLink aria-hidden className="size-3 shrink-0 text-muted-foreground" />
+            <span className="min-w-0 truncate">{source.title}</span>
+            <span className="ml-auto shrink-0 text-muted-foreground">{siteName(source.url)}</span>
+          </a>
+        </li>
+      ))}
+    </ul>
   );
 }
 
