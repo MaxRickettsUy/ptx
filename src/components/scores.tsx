@@ -310,10 +310,14 @@ function GameGrid({
   );
 }
 
-// One market's picks for the week (2+ TDs or the first TD), most likely first. Each card carries the
-// model's logo and, once its game starts, what's happened so far and a hit or miss mark like a parlay leg.
-function Predictions({ id, title, predictions }: { id: string; title: string; predictions: Prediction[] }) {
-  if (predictions.length === 0) return null;
+// One market's picks for the week (2+ TDs or the first TD), in kickoff order and most likely first
+// within a kickoff. Each card carries the model's logo and, once its game starts, what's happened so
+// far and a hit or miss mark like a parlay leg.
+function Predictions({ id, title, predictions: unsorted }: { id: string; title: string; predictions: Prediction[] }) {
+  if (unsorted.length === 0) return null;
+  const predictions = [...unsorted].sort(
+    (a, b) => Date.parse(a.kickoff) - Date.parse(b.kickoff) || b.probability - a.probability || a.name.localeCompare(b.name),
+  );
   const decided = predictions.filter((p) => p.status === "hit" || p.status === "missed");
   const hits = decided.filter((p) => p.status === "hit").length;
   return (

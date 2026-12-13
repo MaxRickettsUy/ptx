@@ -69,6 +69,8 @@ export type Prediction = {
   /** The player's ESPN page; null when there's no ESPN player to link to. */
   espnUrl: string | null;
   game: string;
+  /** The game's kickoff, an ISO timestamp. */
+  kickoff: string;
   probability: number;
   note: string | null;
   /** The pages the note's evidence came from, shown on the back of the card. */
@@ -132,6 +134,7 @@ export async function getPredictions(
         headshot: headshotUrl(row.athlete_id, "nfl"),
         espnUrl: playerUrl(row.athlete_id, "nfl"),
         game: game.label,
+        kickoff: game.date,
         probability: row.probability,
         note: row.note,
         sources: row.sources,

@@ -30,6 +30,34 @@ function label(key: string, todayKey: string): string {
   return localMidnight(key).toLocaleDateString([], { weekday: "long", month: "short", day: "numeric" });
 }
 
+/** Older past days rolled up into one sidebar entry: a month of this year, or a whole earlier year. */
+export type DayRollup = { key: string; label: string; days: DayGroup[] };
+
+/**
+ * Splits the days for the board's side panel: today and upcoming days, then yesterday on its own,
+ * then every older day rolled up by month ("November") while it's this year and by year ("2025")
+ * before that, latest first. `days` comes from groupByDay, so past days are already latest first.
+ */
+export function panelDays(days: DayGroup[], now: Date): { upcoming: DayGroup[]; yesterday: DayGroup | null; rollups: DayRollup[] } {
+  const todayKey = dayKey(now);
+  const yesterdayKey = dayKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1));
+  const rollups: DayRollup[] = [];
+  for (const day of days) {
+    if (!day.past || day.key === yesterdayKey) continue;
+    const date = localMidnight(day.key);
+    const thisYear = date.getFullYear() === now.getFullYear();
+    const key = thisYear ? day.key.slice(0, 7) : day.key.slice(0, 4);
+    const last = rollups.at(-1);
+    if (last?.key === key) last.days.push(day);
+    else rollups.push({ key, label: thisYear ? date.toLocaleDateString([], { month: "long" }) : key, days: [day] });
+  }
+  return {
+    upcoming: days.filter((d) => d.key >= todayKey),
+    yesterday: days.find((d) => d.key === yesterdayKey) ?? null,
+    rollups,
+  };
+}
+
 /** Groups slips by game day: today first, then upcoming days soonest first, then past days latest first. */
 export function groupByDay(parlays: BoardParlay[], now: Date): DayGroup[] {
   const todayKey = dayKey(now);

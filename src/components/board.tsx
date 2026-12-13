@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronDown, Circle, CircleCheck, CircleSlash, CircleX, Copy, Lock } from "lucide-react";
+import { ChevronDown, ChevronRight, Circle, CircleCheck, CircleSlash, CircleX, Copy, Lock } from "lucide-react";
 import Link from "next/link";
 import type { IconType } from "react-icons";
 import { BsOpenai } from "react-icons/bs";
@@ -41,6 +41,9 @@ import {
   SidebarMenuBadge,
   SidebarMenuButton,
   SidebarMenuItem,
+  SidebarMenuSub,
+  SidebarMenuSubButton,
+  SidebarMenuSubItem,
   SidebarProvider,
   SidebarTrigger,
   useSidebar,
@@ -48,7 +51,7 @@ import {
 import type { Board as BoardData, BoardLeg, BoardParlay } from "@/lib/board";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { useStoredFlag, useStoredValue } from "@/hooks/use-stored-flag";
-import { groupByDay, type DayGroup } from "@/lib/days";
+import { groupByDay, panelDays, type DayGroup, type DayRollup } from "@/lib/days";
 import type { LegStatus, ParlayStatus } from "@/lib/grade";
 import { FLAGS, MODEL_HINT, MODELS, type Model, type SlipLabels } from "@/lib/labels";
 import { formatMoney, formatPrice, impliedPayout, parsePrice } from "@/lib/odds";
@@ -266,32 +269,70 @@ export function Board() {
   );
 }
 
+// Today and upcoming days, then yesterday, are listed one by one; older days fold into a month (this
+// year) or a year (before that), which opens to list its days. The fold holding the day on screen
+// starts open, and any fold can be opened or closed by hand.
 function SidePanel({ board, days, activeKey }: { board: BoardData | null; days: DayGroup[]; activeKey: string | null }) {
   const { setOpenMobile } = useSidebar();
+  const { upcoming, yesterday, rollups } = panelDays(days, board ? new Date(board.fetchedAt) : new Date());
+  const [toggled, setToggled] = useState<Record<string, boolean>>({});
 
-  const group = (label: string, list: DayGroup[]) =>
-    list.length > 0 && (
+  const isLive = (list: DayGroup[]) => list.some((day) => day.parlays.some((p) => p.status === "live"));
+  const liveDot = (live: boolean) => (
+    <span className={cn("size-1.5 shrink-0 rounded-full", live ? "animate-pulse-soft bg-primary" : "bg-transparent")} />
+  );
+
+  const dayItem = (day: DayGroup) => (
+    <SidebarMenuItem key={day.key}>
+      <SidebarMenuButton
+        isActive={day.key === activeKey}
+        render={<Link href={`/?day=${day.key}`} />}
+        onClick={() => setOpenMobile(false)}
+      >
+        {liveDot(isLive([day]))}
+        <span className="truncate">{day.label}</span>
+      </SidebarMenuButton>
+      <SidebarMenuBadge className="text-muted-foreground">{day.parlays.length}</SidebarMenuBadge>
+    </SidebarMenuItem>
+  );
+
+  const rollupItem = (rollup: DayRollup) => {
+    const open = toggled[rollup.key] ?? rollup.days.some((day) => day.key === activeKey);
+    const slips = rollup.days.reduce((n, day) => n + day.parlays.length, 0);
+    return (
+      <SidebarMenuItem key={rollup.key}>
+        <SidebarMenuButton aria-expanded={open} onClick={() => setToggled((t) => ({ ...t, [rollup.key]: !open }))}>
+          <ChevronRight aria-hidden className={cn("transition-transform", open && "rotate-90")} />
+          <span className="truncate">{rollup.label}</span>
+          {liveDot(isLive(rollup.days))}
+        </SidebarMenuButton>
+        <SidebarMenuBadge className="text-muted-foreground">{slips}</SidebarMenuBadge>
+        {open && (
+          <SidebarMenuSub>
+            {rollup.days.map((day) => (
+              <SidebarMenuSubItem key={day.key}>
+                <SidebarMenuSubButton
+                  isActive={day.key === activeKey}
+                  render={<Link href={`/?day=${day.key}`} />}
+                  onClick={() => setOpenMobile(false)}
+                >
+                  <span className="min-w-0 flex-1 truncate">{day.label}</span>
+                  <span className="text-muted-foreground tabular-nums">{day.parlays.length}</span>
+                </SidebarMenuSubButton>
+              </SidebarMenuSubItem>
+            ))}
+          </SidebarMenuSub>
+        )}
+      </SidebarMenuItem>
+    );
+  };
+
+  const group = (label: string, items: React.ReactNode[]) =>
+    items.length > 0 && (
       <SidebarGroup>
         <SidebarGroupLabel>{label}</SidebarGroupLabel>
         <SidebarGroupContent>
-          <SidebarMenu>
-            {list.map((day) => {
-              const live = day.parlays.some((p) => p.status === "live");
-              return (
-                <SidebarMenuItem key={day.key}>
-                  <SidebarMenuButton
-                    isActive={day.key === activeKey}
-                    render={<Link href={`/?day=${day.key}`} />}
-                    onClick={() => setOpenMobile(false)}
-                  >
-                    <span className={cn("size-1.5 shrink-0 rounded-full", live ? "animate-pulse-soft bg-primary" : "bg-transparent")} />
-                    <span className="truncate">{day.label}</span>
-                  </SidebarMenuButton>
-                  <SidebarMenuBadge className="text-muted-foreground">{day.parlays.length}</SidebarMenuBadge>
-                </SidebarMenuItem>
-              );
-            })}
-          </SidebarMenu>
+          <SidebarMenu>{items}</SidebarMenu>
         </SidebarGroupContent>
       </SidebarGroup>
     );
@@ -301,8 +342,8 @@ function SidePanel({ board, days, activeKey }: { board: BoardData | null; days: 
       <PanelHeader live={board?.anyLive ?? false} fetchedAt={board?.fetchedAt ?? null} />
       <SidebarContent>
         <SectionNav />
-        {group("Upcoming", days.filter((d) => !d.past))}
-        {group("Earlier", days.filter((d) => d.past))}
+        {group("Upcoming", upcoming.map(dayItem))}
+        {group("Earlier", [...(yesterday ? [dayItem(yesterday)] : []), ...rollups.map(rollupItem)])}
       </SidebarContent>
       <SidebarFooter className="px-4 pb-5 type-fine text-muted-foreground">
         <p>
