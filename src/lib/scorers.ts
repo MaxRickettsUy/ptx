@@ -1,13 +1,16 @@
 import { listPredictions, type PickSource } from "./db";
-import { getFirstTouchdown, getGameStats, headshotUrl, playerUrl, type ScoreGame } from "./espn";
+import { getAthletePosition, getFirstTouchdown, getGameStats, getNflPositions, headshotUrl, playerUrl, type ScoreGame } from "./espn";
 import { isModel, type Model } from "./labels";
 
 const HOUR = 60 * 60 * 1000;
+const FULLBACKS = new Set(["FB", "HB"]);
 
 export type TdScorer = {
   athleteId: string;
   name: string;
   team: string;
+  /** Roster position, with fullbacks counted as RB; null when ESPN doesn't say. */
+  position: string | null;
   headshot: string | null;
   /** The player's ESPN page; null when there's no ESPN player to link to. */
   espnUrl: string | null;
@@ -36,6 +39,7 @@ export async function getTdScorers(games: ScoreGame[]): Promise<{ scorers: TdSco
             athleteId,
             name: p.name,
             team: p.team,
+            position: null,
             headshot: headshotUrl(athleteId, "nfl"),
             espnUrl: playerUrl(athleteId, "nfl"),
             touchdowns: p.line.rushTd + p.line.recTd,
@@ -51,7 +55,16 @@ export async function getTdScorers(games: ScoreGame[]): Promise<{ scorers: TdSco
       }
     }),
   );
-  const scorers = perGame.flat().sort((a, b) => b.touchdowns - a.touchdowns || a.game.localeCompare(b.game) || a.name.localeCompare(b.name));
+  // Box scores carry no positions, so they come from the league's rosters (cached for hours), and
+  // from the player's own page for anyone no longer on one.
+  const positions = await getNflPositions().catch(() => new Map<string, string>());
+  const found = await Promise.all(
+    perGame.flat().map(async (p) => {
+      const position = positions.get(p.athleteId) ?? (await getAthletePosition(p.athleteId).catch(() => null));
+      return { ...p, position: position && (FULLBACKS.has(position) ? "RB" : position) };
+    }),
+  );
+  const scorers = found.sort((a, b) => b.touchdowns - a.touchdowns || a.game.localeCompare(b.game) || a.name.localeCompare(b.name));
   return { scorers, problem: failed.length ? `Couldn't load the box score for ${failed.join(", ")}.` : null };
 }
 

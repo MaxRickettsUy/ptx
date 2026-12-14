@@ -475,20 +475,54 @@ function PickMark({ prediction: p }: { prediction: Prediction }) {
   );
 }
 
+const OTHER = "Other";
+const POSITION_ORDER = ["QB", "RB", "WR", "TE"];
+
+// The positions among the scorers with how many each, skill positions first, anyone else after.
+function positionsOf(scorers: TdScorer[]): [string, number][] {
+  const counts = new Map<string, number>();
+  for (const p of scorers) counts.set(p.position ?? OTHER, (counts.get(p.position ?? OTHER) ?? 0) + 1);
+  const rank = (p: string) => (p === OTHER ? 99 : POSITION_ORDER.indexOf(p) === -1 ? 50 : POSITION_ORDER.indexOf(p));
+  return [...counts].sort(([a], [b]) => rank(a) - rank(b) || a.localeCompare(b));
+}
+
 // Everyone who found the end zone this week (rushing plus receiving, as anytime TD bets count it), most first.
-function TdScorers({ scorers, problem }: { scorers: TdScorer[]; problem: string | null }) {
-  const multi = scorers.filter((p) => p.touchdowns >= 2).length;
+function TdScorers({ scorers: all, problem }: { scorers: TdScorer[]; problem: string | null }) {
+  const [position, setPosition] = useState<string | null>(null);
+  const positions = positionsOf(all);
+  // A filter for a position nobody holds any more (another week) shows everyone instead.
+  const active = position && positions.some(([p]) => p === position) ? position : null;
+  const scorers = active ? all.filter((p) => (p.position ?? OTHER) === active) : all;
+  const multi = all.filter((p) => p.touchdowns >= 2).length;
   return (
     <section aria-labelledby="td-scorers-heading" className="mt-12">
       <h2 id="td-scorers-heading" className="flex items-baseline gap-3 font-heading type-tagline font-semibold">
         Touchdowns
-        {scorers.length > 0 && (
+        {all.length > 0 && (
           <span className="type-caption font-normal text-muted-foreground tabular-nums">
-            {scorers.length} {scorers.length === 1 ? "player" : "players"}
+            {all.length} {all.length === 1 ? "player" : "players"}
             {multi > 0 && `, ${multi} with 2+`}
           </span>
         )}
       </h2>
+      {positions.length > 1 && (
+        <div role="group" aria-label="Filter by position" className="mt-3 flex flex-wrap items-center gap-1 type-caption">
+          {[[null, all.length] as const, ...positions].map(([key, count]) => (
+            <button
+              key={key ?? "all"}
+              type="button"
+              aria-pressed={key === active}
+              onClick={() => setPosition(key)}
+              className={cn(
+                "rounded-full px-3 py-1 transition-colors focus-visible:outline-2 focus-visible:outline-ring",
+                key === active ? "bg-secondary text-foreground" : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              {key ?? "All"} <span className="tabular-nums text-muted-foreground">{count}</span>
+            </button>
+          ))}
+        </div>
+      )}
       {scorers.length === 0 ? (
         <p className="mt-3 type-caption text-muted-foreground">Nobody has scored a touchdown yet this week.</p>
       ) : (
@@ -520,7 +554,7 @@ function TdScorers({ scorers, problem }: { scorers: TdScorer[]; problem: string 
                     className="size-3.5 object-contain"
                   />
                   <span className="truncate">
-                    {p.game} · {[p.rushTd && `${p.rushTd} rush`, p.recTd && `${p.recTd} rec`].filter(Boolean).join(", ")}
+                    {[!active && p.position, p.game, [p.rushTd && `${p.rushTd} rush`, p.recTd && `${p.recTd} rec`].filter(Boolean).join(", ")].filter(Boolean).join(" · ")}
                   </span>
                   {p.live && <span className="size-1.5 shrink-0 animate-pulse-soft rounded-full bg-primary" aria-label="Live" />}
                 </span>
