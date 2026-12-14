@@ -26,7 +26,7 @@ import {
 } from "@/components/ui/sidebar";
 import { useStoredFlag } from "@/hooks/use-stored-flag";
 import type { ScoreGame, WeekScores } from "@/lib/espn";
-import type { FirstTdScorer, MultiTdScorer, Prediction } from "@/lib/scorers";
+import type { FirstTdScorer, Prediction, TdScorer } from "@/lib/scorers";
 import { impliedPoints } from "@/lib/odds";
 import type { TotalPick } from "@/lib/totals";
 import { cn } from "@/lib/utils";
@@ -38,7 +38,7 @@ const IDLE_POLL_MS = 60_000;
 type ScoresData = WeekScores & {
   fetchedAt: string;
   totalsProblem?: string | null;
-  multiTd?: { scorers: MultiTdScorer[]; problem: string | null };
+  tdScorers?: { scorers: TdScorer[]; problem: string | null };
   predictions?: Prediction[];
   /** Each started game's first touchdown by event id; null when there hasn't been one. */
   firstTd?: Record<string, FirstTdScorer | null>;
@@ -173,7 +173,7 @@ export function Scores() {
               </>
             )}
 
-            {shown?.multiTd && shown.games.some((g) => g.state !== "pre") && <MultiTdScorers {...shown.multiTd} />}
+            {shown?.tdScorers && shown.games.some((g) => g.state !== "pre") && <TdScorers {...shown.tdScorers} />}
           </div>
         </section>
       </SidebarInset>
@@ -475,15 +475,22 @@ function PickMark({ prediction: p }: { prediction: Prediction }) {
   );
 }
 
-// Everyone who found the end zone twice or more this week (rushing plus receiving), most first.
-function MultiTdScorers({ scorers, problem }: { scorers: MultiTdScorer[]; problem: string | null }) {
+// Everyone who found the end zone this week (rushing plus receiving, as anytime TD bets count it), most first.
+function TdScorers({ scorers, problem }: { scorers: TdScorer[]; problem: string | null }) {
+  const multi = scorers.filter((p) => p.touchdowns >= 2).length;
   return (
-    <section aria-labelledby="multi-td-heading" className="mt-12">
-      <h2 id="multi-td-heading" className="font-heading type-tagline font-semibold">
-        2+ touchdowns
+    <section aria-labelledby="td-scorers-heading" className="mt-12">
+      <h2 id="td-scorers-heading" className="flex items-baseline gap-3 font-heading type-tagline font-semibold">
+        Touchdowns
+        {scorers.length > 0 && (
+          <span className="type-caption font-normal text-muted-foreground tabular-nums">
+            {scorers.length} {scorers.length === 1 ? "player" : "players"}
+            {multi > 0 && `, ${multi} with 2+`}
+          </span>
+        )}
       </h2>
       {scorers.length === 0 ? (
-        <p className="mt-3 type-caption text-muted-foreground">Nobody has scored twice yet this week.</p>
+        <p className="mt-3 type-caption text-muted-foreground">Nobody has scored a touchdown yet this week.</p>
       ) : (
         <ul className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {scorers.map((p) => (

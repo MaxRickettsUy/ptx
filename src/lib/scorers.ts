@@ -4,7 +4,7 @@ import { isModel, type Model } from "./labels";
 
 const HOUR = 60 * 60 * 1000;
 
-export type MultiTdScorer = {
+export type TdScorer = {
   athleteId: string;
   name: string;
   team: string;
@@ -20,11 +20,11 @@ export type MultiTdScorer = {
 };
 
 /**
- * Everyone with two or more rushing and receiving touchdowns in the week's started games, most
- * first. A finished game's box score is cached for an hour; a live one refreshes with the page.
+ * Everyone with a rushing or receiving touchdown in the week's started games, as the anytime
+ * touchdown market counts them (so no passing, return or defensive scores), most first. A finished game's box score is cached for an hour; a live one refreshes with the page.
  * A game whose box score can't be fetched is skipped and named in `problem`.
  */
-export async function getMultiTdScorers(games: ScoreGame[]): Promise<{ scorers: MultiTdScorer[]; problem: string | null }> {
+export async function getTdScorers(games: ScoreGame[]): Promise<{ scorers: TdScorer[]; problem: string | null }> {
   const started = games.filter((g) => g.state !== "pre");
   const failed: string[] = [];
   const perGame = await Promise.all(
@@ -32,7 +32,7 @@ export async function getMultiTdScorers(games: ScoreGame[]): Promise<{ scorers: 
       try {
         const stats = await getGameStats(game.id, "nfl", game.state === "post" ? HOUR : undefined);
         return Object.entries(stats.players)
-          .map(([athleteId, p]): MultiTdScorer => ({
+          .map(([athleteId, p]): TdScorer => ({
             athleteId,
             name: p.name,
             team: p.team,
@@ -44,14 +44,14 @@ export async function getMultiTdScorers(games: ScoreGame[]): Promise<{ scorers: 
             game: game.label,
             live: game.state === "in",
           }))
-          .filter((p) => p.touchdowns >= 2);
+          .filter((p) => p.touchdowns >= 1);
       } catch {
         failed.push(game.label);
         return [];
       }
     }),
   );
-  const scorers = perGame.flat().sort((a, b) => b.touchdowns - a.touchdowns || a.name.localeCompare(b.name));
+  const scorers = perGame.flat().sort((a, b) => b.touchdowns - a.touchdowns || a.game.localeCompare(b.game) || a.name.localeCompare(b.name));
   return { scorers, problem: failed.length ? `Couldn't load the box score for ${failed.join(", ")}.` : null };
 }
 
