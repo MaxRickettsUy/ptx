@@ -110,11 +110,11 @@ export function Watchlist() {
             )}
 
             {data && data.players.length > 0 && (
-              <div className="grid gap-4 md:grid-cols-2">
+              <ul className="grid gap-2">
                 {data.players.map((player) => (
-                  <PlayerCard key={player.athleteId} player={player} />
+                  <PlayerRow key={player.athleteId} player={player} />
                 ))}
-              </div>
+              </ul>
             )}
 
             {data && data.blacklist.length > 0 && <Blacklist players={data.blacklist} />}
@@ -133,7 +133,7 @@ function Blacklist({ players }: { players: BlacklistedPlayer[] }) {
         Blacklist
       </h2>
       <p className="mt-1 mb-4 type-caption text-muted-foreground">Never proposed in a parlay.</p>
-      <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      <ul className="grid gap-2">
         {players.map((player) => (
           <li key={player.athleteId} className="flex min-w-0 items-center gap-3 rounded-xl border bg-card px-4 py-3">
             <Avatar className="size-9 bg-muted">
@@ -176,97 +176,126 @@ function GameBadge({ player }: { player: WatchPlayer }) {
   return <Badge variant="outline">{formatTime(game.date)}</Badge>;
 }
 
-function PlayerCard({ player }: { player: WatchPlayer }) {
+// One row per player: who and when, today's line once the game starts, and the last-N averages.
+// The recent game log and notes fold out below the row.
+function PlayerRow({ player }: { player: WatchPlayer }) {
   const { game, line, injury, averages } = player;
   const out = injury?.status === "Out";
+  const started = game && game.state !== "pre";
+  const hasMore = player.recent.length > 0 || !!player.notes;
 
   return (
-    <article className="flex flex-col rounded-xl border bg-card">
-      <header className="flex items-center gap-3 border-b px-5 py-4">
-        <Avatar className="size-11 bg-muted">
-          <AvatarImage src={player.headshot ?? player.teamLogo} alt="" />
-          <AvatarFallback className="font-semibold">{initials(player.name)}</AvatarFallback>
-        </Avatar>
-        <div className="min-w-0 flex-1">
-          <h2 className="truncate type-caption font-semibold">
-            <PlayerLink href={player.espnUrl}>{player.name}</PlayerLink>
-          </h2>
-          <p className="flex items-center gap-1.5 type-fine text-muted-foreground">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={player.teamLogo} alt="" className="size-4 object-contain" />
-            {[player.position, player.team, game?.matchup].filter(Boolean).join(" · ")}
-          </p>
-        </div>
-        <div className="flex shrink-0 flex-col items-end gap-1">
-          <GameBadge player={player} />
-          {injury && (
-            <Badge variant="outline" className={cn(out ? "border-destructive/40 text-destructive" : "text-muted-foreground")}>
-              {injury.status}
-              {injury.detail ? ` · ${injury.detail}` : ""}
-            </Badge>
+    <li className="rounded-xl border bg-card">
+      <details className="group">
+        <summary
+          className={cn(
+            "grid list-none items-center gap-x-8 gap-y-3 px-5 py-4 lg:grid-cols-[minmax(0,1fr)_auto_auto] [&::-webkit-details-marker]:hidden",
+            hasMore && "cursor-pointer",
           )}
-        </div>
-      </header>
+        >
+          <div className="flex min-w-0 items-center gap-3">
+            <Avatar className="size-11 bg-muted">
+              <AvatarImage src={player.headshot ?? player.teamLogo} alt="" />
+              <AvatarFallback className="font-semibold">{initials(player.name)}</AvatarFallback>
+            </Avatar>
+            <div className="min-w-0 flex-1">
+              <h2 className="truncate type-caption font-semibold">
+                <PlayerLink href={player.espnUrl}>{player.name}</PlayerLink>
+              </h2>
+              <p className="flex min-w-0 items-center gap-1.5 type-fine text-muted-foreground">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={player.teamLogo} alt="" className="size-4 shrink-0 object-contain" />
+                <span className="truncate">
+                  {[player.position, player.team, game?.matchup, started ? [game.score, game.detail].filter(Boolean).join(" ") : null]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </span>
+              </p>
+            </div>
+            <div className="flex shrink-0 flex-wrap items-center justify-end gap-1">
+              {injury && (
+                <Badge variant="outline" className={cn(out ? "border-destructive/40 text-destructive" : "text-muted-foreground")}>
+                  {injury.status}
+                </Badge>
+              )}
+              <GameBadge player={player} />
+            </div>
+          </div>
 
-      {game && game.state !== "pre" && (
-        <div className="border-b px-5 py-4">
-          <p className="mb-2 type-fine text-muted-foreground">
-            Today · {[game.score, game.detail].filter(Boolean).join(" · ")}
-          </p>
-          {line ? (
-            <StatRow values={line} highlight={game.state === "in"} />
-          ) : (
-            <p className="type-caption text-muted-foreground">Hasn&rsquo;t played</p>
-          )}
-        </div>
-      )}
+          <StatBlock label="Today">
+            {line ? (
+              <StatRow values={line} highlight={game?.state === "in"} />
+            ) : (
+              <p className="type-fine text-muted-foreground">{started ? "Hasn\u2019t played" : "\u2014"}</p>
+            )}
+          </StatBlock>
 
-      {averages && (
-        <div className="px-5 py-4">
-          <p className="mb-2 type-fine text-muted-foreground">
-            Last {averages.games} avg · <span className="tabular-nums">{formatAverage(averages.minutes)}</span> min
-          </p>
-          <StatRow values={averages} format={formatAverage} />
-        </div>
-      )}
+          <StatBlock
+            label={
+              averages ? (
+                <>
+                  Last {averages.games} avg · <span className="tabular-nums">{formatAverage(averages.minutes)}</span> min
+                </>
+              ) : (
+                "Recent avg"
+              )
+            }
+          >
+            {averages ? <StatRow values={averages} format={formatAverage} /> : <p className="type-fine text-muted-foreground">&mdash;</p>}
+          </StatBlock>
+        </summary>
 
-      {player.recent.length > 0 && (
-        <div className="overflow-x-auto border-t px-5 py-3">
-          <table className="w-full type-fine tabular-nums">
-            <thead className="text-muted-foreground">
-              <tr>
-                <th className="py-1 pr-2 text-left font-normal">Game</th>
-                {COLUMNS.slice(0, 4).map((c) => (
-                  <th key={c.key} className="px-1.5 py-1 text-right font-normal">
-                    {c.label}
-                  </th>
-                ))}
-                <th className="py-1 pl-1.5 text-right font-normal">MIN</th>
-              </tr>
-            </thead>
-            <tbody>
-              {player.recent.map((g, i) => (
-                <tr key={`${g.date}-${i}`} className="border-t border-border/50">
-                  <td className="py-1.5 pr-2 whitespace-nowrap text-muted-foreground">
-                    {g.date ? `${formatDay(g.date)} ` : ""}
-                    {g.opponent}
-                    {g.result ? ` · ${g.result.split(" ")[0]}` : ""}
-                  </td>
-                  {COLUMNS.slice(0, 4).map((c) => (
-                    <td key={c.key} className="px-1.5 py-1.5 text-right">
-                      {g.line[c.key]}
-                    </td>
-                  ))}
-                  <td className="py-1.5 pl-1.5 text-right text-muted-foreground">{g.minutes}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+        {hasMore && (
+          <div className="border-t px-5 py-3">
+            {injury?.detail && <p className="mb-2 type-fine text-muted-foreground">{injury.detail}</p>}
+            {player.recent.length > 0 && (
+              <div className="overflow-x-auto">
+                <table className="w-full max-w-xl type-fine tabular-nums">
+                  <thead className="text-muted-foreground">
+                    <tr>
+                      <th className="py-1 pr-2 text-left font-normal">Game</th>
+                      {COLUMNS.slice(0, 4).map((c) => (
+                        <th key={c.key} className="px-1.5 py-1 text-right font-normal">
+                          {c.label}
+                        </th>
+                      ))}
+                      <th className="py-1 pl-1.5 text-right font-normal">MIN</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {player.recent.map((g, i) => (
+                      <tr key={`${g.date}-${i}`} className="border-t border-border/50">
+                        <td className="py-1.5 pr-2 whitespace-nowrap text-muted-foreground">
+                          {g.date ? `${formatDay(g.date)} ` : ""}
+                          {g.opponent}
+                          {g.result ? ` · ${g.result.split(" ")[0]}` : ""}
+                        </td>
+                        {COLUMNS.slice(0, 4).map((c) => (
+                          <td key={c.key} className="px-1.5 py-1.5 text-right">
+                            {g.line[c.key]}
+                          </td>
+                        ))}
+                        <td className="py-1.5 pl-1.5 text-right text-muted-foreground">{g.minutes}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+            {player.notes && <p className="mt-2 type-fine text-muted-foreground">{player.notes}</p>}
+          </div>
+        )}
+      </details>
+    </li>
+  );
+}
 
-      {player.notes && <p className="border-t px-5 py-3 type-fine text-muted-foreground">{player.notes}</p>}
-    </article>
+function StatBlock({ label, children }: { label: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <div className="min-w-0 lg:w-72">
+      <p className="mb-1 type-fine text-muted-foreground">{label}</p>
+      {children}
+    </div>
   );
 }
 
@@ -276,7 +305,7 @@ function StatRow({ values, format = String, highlight = false }: { values: Watch
       {COLUMNS.map((c) => (
         <div key={c.key}>
           <dt className="type-fine text-muted-foreground">{c.label}</dt>
-          <dd className={cn("font-heading type-tagline font-semibold tabular-nums", highlight && "text-primary")}>{format(values[c.key])}</dd>
+          <dd className={cn("type-caption font-semibold tabular-nums", highlight && "text-primary")}>{format(values[c.key])}</dd>
         </div>
       ))}
     </dl>
