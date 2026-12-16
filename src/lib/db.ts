@@ -67,15 +67,24 @@ export type ParlayRow = {
 
 export type NewLeg = Omit<LegRow, "id" | "parlay_id" | "position_in_parlay" | "final_value" | "quarter_values" | "result" | "voided_at">;
 
+// PostgREST caps each response (1000 rows by default), so every slip is read a page at a time.
+const PARLAY_PAGE = 500;
+
+/** Every saved slip, newest first, with its legs in order. */
 export async function listParlays(): Promise<ParlayRow[]> {
-  const { data, error } = await db()
-    .from("parlays")
-    .select("*, legs(*)")
-    .order("created_at", { ascending: false })
-    .order("position_in_parlay", { referencedTable: "legs", ascending: true })
-    .limit(100);
-  if (error) throw new Error(error.message);
-  return (data ?? []) as unknown as ParlayRow[];
+  const rows: ParlayRow[] = [];
+  for (let from = 0; ; from += PARLAY_PAGE) {
+    const { data, error } = await db()
+      .from("parlays")
+      .select("*, legs(*)")
+      .order("created_at", { ascending: false })
+      .order("id", { ascending: false })
+      .order("position_in_parlay", { referencedTable: "legs", ascending: true })
+      .range(from, from + PARLAY_PAGE - 1);
+    if (error) throw new Error(error.message);
+    rows.push(...((data ?? []) as unknown as ParlayRow[]));
+    if (!data || data.length < PARLAY_PAGE) return rows;
+  }
 }
 
 export type Stake = { wager: number | null; odds: number | null; multiplier: number | null; payout: number | null };
