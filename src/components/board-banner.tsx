@@ -1,6 +1,6 @@
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import Link from "next/link";
-import { useId } from "react";
+import { useId, type ReactNode } from "react";
 import type { DayGroup } from "@/lib/days";
 import { DesignSwitcher, useDesign } from "./design";
 import { SidebarTrigger, useSidebar } from "./ui/sidebar";
@@ -76,7 +76,6 @@ function GameArt({ football }: { football: boolean }) {
 }
 
 export function BoardBanner({ day, days }: { day: DayGroup | null; days: DayGroup[] }) {
-  const { open, isMobile } = useSidebar();
   const slips = day?.parlays ?? [];
   const legs = slips.flatMap((p) => p.legs);
   const hits = legs.filter((l) => l.status === "hit").length;
@@ -92,17 +91,12 @@ export function BoardBanner({ day, days }: { day: DayGroup | null; days: DayGrou
   };
 
   return (
-    <header className="board-banner">
-      <GameArt football={football} />
-      <div className="board-date">
-        <div className="board-kicker">
-          <SidebarTrigger />
-          Parlay board
-          {day && <div className="date-links">{dateLink(-1)}{dateLink(1)}</div>}
-          {(!open || isMobile) && <DesignSwitcher />}
-        </div>
-        <h1>{day?.label ?? "Parlays"}</h1>
-      </div>
+    <SportsBanner
+      label="Parlay board"
+      title={day?.label ?? "Parlays"}
+      football={football}
+      navigation={day && <div className="date-links">{dateLink(-1)}{dateLink(1)}</div>}
+    >
       {day && (
         <dl className="day-totals">
           <div><dt>Slips</dt><dd>{slips.length}</dd></div>
@@ -110,6 +104,31 @@ export function BoardBanner({ day, days }: { day: DayGroup | null; days: DayGrou
           <div><dt>Won</dt><dd>{slips.filter((p) => p.status === "won").length}</dd></div>
         </dl>
       )}
+    </SportsBanner>
+  );
+}
+
+export function SportsBanner({ label, title, football, navigation, children }: {
+  label: string;
+  title: string;
+  football: boolean;
+  navigation: ReactNode;
+  children: ReactNode;
+}) {
+  const { open, isMobile } = useSidebar();
+  return (
+    <header className="board-banner">
+      <GameArt football={football} />
+      <div className="board-date">
+        <div className="board-kicker">
+          <SidebarTrigger />
+          {label}
+          {navigation}
+          {(!open || isMobile) && <DesignSwitcher />}
+        </div>
+        <h1>{title}</h1>
+      </div>
+      {children}
     </header>
   );
 }

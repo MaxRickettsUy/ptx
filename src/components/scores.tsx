@@ -5,7 +5,9 @@ import Link from "next/link";
 import { SiClaude } from "react-icons/si";
 import { useSearchParams } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
-import { PageHeader, PanelHeader, SectionNav } from "@/components/section-nav";
+import { SportsBanner } from "./board-banner";
+import { useDesign } from "./design";
+import { PanelHeader, SectionNav } from "@/components/section-nav";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { PlayerLink } from "@/components/player-link";
@@ -66,9 +68,17 @@ function sortGames(games: ScoreGame[], sort: Sort): ScoreGame[] {
 }
 
 export function Scores() {
+  const classic = useDesign() === "classic";
   const params = useSearchParams();
   const requestedWeek = params.get("week");
   const sort: Sort = SORTS.find((s) => s === params.get("sort")) ?? "most";
+  const scoreBody = useRef<HTMLDivElement>(null);
+
+  // A pinned sort can be used from the scorer list. Show the reordered games
+  // without remounting the cards or losing the current position filter.
+  useEffect(() => {
+    scoreBody.current?.scrollTo(0, 0);
+  }, [sort, requestedWeek]);
 
   const [data, setData] = useState<ScoresData | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -112,27 +122,43 @@ export function Scores() {
     return text ? `/scores?${text}` : "/scores";
   };
 
+  const weekSteps = data && (
+    <WeekSteps
+      week={data.week}
+      weeks={data.weeks}
+      linkTo={(week) => href(week, sort)}
+      className={classic ? "ml-auto" : "date-links"}
+    />
+  );
+
   return (
     <SidebarProvider open={panelOpen} onOpenChange={setPanelOpen}>
       <WeekPanel data={data} activeWeek={data?.week ?? null} anyLive={anyLive} linkTo={(week) => href(week, sort)} />
-      <SidebarInset>
-        <section className="flex-1 px-5 pt-16 pb-20 md:pt-8 xl:pt-2">
-          <div className="mx-auto w-full max-w-[1320px]">
-            <PageHeader>
-              <div className="flex items-center gap-3">
-                <SidebarTrigger className="size-11 shrink-0 rounded-full bg-secondary/80 text-muted-foreground" />
-                <h1 className="min-w-0 font-heading type-display sm:type-hero">
-                  {data ? `Week ${data.week}.` : "Scores."}
-                </h1>
-                {data && (
-                  <WeekSteps week={data.week} weeks={data.weeks} linkTo={(week) => href(week, sort)} className="ml-auto" />
-                )}
-              </div>
-              {shown && shown.games.length > 0 && (
-                <SortBar sort={sort} sortHref={(next) => href(requestedWeek ? Number(requestedWeek) : null, next)} />
-              )}
-            </PageHeader>
-
+      <SidebarInset className="arena scores-page">
+        {classic ? (
+          <header className="classic-week">
+            <SidebarTrigger className="size-11 shrink-0 rounded-full bg-secondary/80 text-muted-foreground" />
+            <h1 className="min-w-0 font-heading type-display sm:type-hero">
+              {data ? `Week ${data.week}.` : "Scores."}
+            </h1>
+            {weekSteps}
+          </header>
+        ) : (
+          <SportsBanner label="NFL scores" title={data ? `Week ${data.week}` : "Scores"} football navigation={weekSteps}>
+            {shown && (
+              <dl className="day-totals">
+                <div><dt>Games</dt><dd>{shown.games.length}</dd></div>
+                <div><dt>Live</dt><dd>{shown.games.filter((g) => g.state === "in").length}</dd></div>
+                <div><dt>Final</dt><dd>{shown.games.filter((g) => g.state === "post").length}</dd></div>
+              </dl>
+            )}
+          </SportsBanner>
+        )}
+        <div className="scores-layout">
+          {shown && shown.games.length > 0 && (
+            <SortBar sort={sort} sortHref={(next) => href(requestedWeek ? Number(requestedWeek) : null, next)} />
+          )}
+          <div className="scores-body" ref={scoreBody}>
             {error && (
               <p className="mb-4 max-w-xl rounded-xl border border-destructive/30 bg-card px-6 py-4 type-caption text-destructive">
                 {data ? error : `Couldn't load scores: ${error}`}
@@ -175,7 +201,7 @@ export function Scores() {
 
             {shown?.tdScorers && shown.games.some((g) => g.state !== "pre") && <TdScorers {...shown.tdScorers} />}
           </div>
-        </section>
+        </div>
       </SidebarInset>
     </SidebarProvider>
   );
@@ -268,8 +294,8 @@ const SORT_LABELS: Record<Sort, string> = { kickoff: "Kickoff", most: "Most poin
 
 function SortBar({ sort, sortHref }: { sort: Sort; sortHref: (sort: Sort) => string }) {
   return (
-    <div role="group" aria-label="Sort games" className="mt-6 flex flex-wrap items-center gap-1 type-caption">
-      <span className="mr-1 rounded-full bg-black/30 px-3 py-1 text-muted-foreground">Sort by</span>
+    <div role="group" aria-label="Sort games" className="score-sort">
+      <span>Sort by</span>
       {SORTS.map((key) => (
         <Link
           key={key}
@@ -277,10 +303,6 @@ function SortBar({ sort, sortHref }: { sort: Sort; sortHref: (sort: Sort) => str
           replace
           scroll={false}
           aria-current={key === sort ? "true" : undefined}
-          className={cn(
-            "rounded-full px-3 py-1 transition-colors",
-            key === sort ? "bg-secondary text-foreground" : "text-muted-foreground hover:text-foreground",
-          )}
         >
           {SORT_LABELS[key]}
         </Link>
@@ -289,7 +311,7 @@ function SortBar({ sort, sortHref }: { sort: Sort; sortHref: (sort: Sort) => str
   );
 }
 
-// A full week is sixteen games, so four across makes a 4×4 grid; byes leave the last row short.
+// The available width and the theme determine how many matchups fit on a row.
 function GameGrid({
   games,
   firstTd,
@@ -300,7 +322,7 @@ function GameGrid({
   picks: Record<string, TotalPick>;
 }) {
   return (
-    <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+    <ul className="scores-grid matchups">
       {games.map((game) => (
         // min-w-0 lets long first-TD text truncate instead of widening the column.
         <li key={game.id} className="min-w-0">
@@ -323,7 +345,7 @@ function Predictions({ id, title, predictions: unsorted }: { id: string; title: 
   const hits = decided.filter((p) => p.status === "hit").length;
   return (
     <section aria-labelledby={`${id}-heading`} className="mt-12">
-      <h2 id={`${id}-heading`} className="flex items-baseline gap-3 font-heading type-tagline font-semibold">
+      <h2 id={`${id}-heading`} className="score-heading">
         {title}
         {decided.length > 0 && (
           <span className="type-caption font-normal text-muted-foreground tabular-nums">
@@ -331,11 +353,11 @@ function Predictions({ id, title, predictions: unsorted }: { id: string; title: 
           </span>
         )}
       </h2>
-      <ul className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <ul className="scores-grid mt-4">
         {predictions.map((p) => (
           <li key={p.id} className="min-w-0">
             <FlipCard label={`${p.name}, ${title}`} back={<PredictionBack prediction={p} />}>
-              <div className="flex h-full flex-col gap-2 rounded-xl border bg-card px-4 py-3">
+              <div className="score-tile flex h-full flex-col gap-3">
                 <div className="flex items-center gap-3">
                   {/* ESPN's CDN headshot; a missing one hides itself. */}
                   {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -367,7 +389,7 @@ function Predictions({ id, title, predictions: unsorted }: { id: string; title: 
                   {p.model === "claude" && <SiClaude role="img" aria-label="Claude's pick" className="size-4 shrink-0 self-start text-[#D97757]" />}
                 </div>
                 {p.note && <PredictionDialog prediction={p} />}
-                <div className="mt-auto flex items-center justify-between gap-3 border-t pt-2 type-fine tabular-nums">
+                <div className="mt-auto flex flex-wrap items-center justify-between gap-3 border-t pt-3 type-fine tabular-nums">
                   <span className="flex shrink-0 items-center gap-2 text-muted-foreground">
                     <span>
                       Chance <span className="font-semibold text-foreground">{Math.round(p.probability * 100)}%</span>
@@ -496,7 +518,7 @@ function TdScorers({ scorers: all, problem }: { scorers: TdScorer[]; problem: st
   const multi = all.filter((p) => p.touchdowns >= 2).length;
   return (
     <section aria-labelledby="td-scorers-heading" className="mt-12">
-      <h2 id="td-scorers-heading" className="flex items-baseline gap-3 font-heading type-tagline font-semibold">
+      <h2 id="td-scorers-heading" className="score-heading">
         Touchdowns
         {all.length > 0 && (
           <span className="type-caption font-normal text-muted-foreground tabular-nums">
@@ -506,7 +528,7 @@ function TdScorers({ scorers: all, problem }: { scorers: TdScorer[]; problem: st
         )}
       </h2>
       {positions.length > 1 && (
-        <div role="group" aria-label="Filter by position" className="mt-3 flex flex-wrap items-center gap-1 type-caption">
+        <div role="group" aria-label="Filter by position" className="mt-4 flex flex-wrap items-center gap-2 type-caption">
           {[[null, all.length] as const, ...positions].map(([key, count]) => (
             <button
               key={key ?? "all"}
@@ -526,9 +548,9 @@ function TdScorers({ scorers: all, problem }: { scorers: TdScorer[]; problem: st
       {scorers.length === 0 ? (
         <p className="mt-3 type-caption text-muted-foreground">Nobody has scored a touchdown yet this week.</p>
       ) : (
-        <ul className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <ul className="scores-grid mt-4">
           {scorers.map((p) => (
-            <li key={p.athleteId} className="flex items-center gap-3 rounded-xl border bg-card px-4 py-3">
+            <li key={p.athleteId} className="score-tile flex items-center gap-3">
               {/* ESPN's CDN headshot; a missing one hides itself. */}
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
@@ -591,7 +613,7 @@ function OverUnderBadge({ total, line }: { total: number; line: number }) {
 function FirstTdLine({ game, scorer }: { game: ScoreGame; scorer: FirstTdScorer | null | undefined }) {
   if (game.state === "pre" || scorer === undefined) return null;
   return (
-    <div className="flex items-center gap-1.5 border-t pt-2 type-fine">
+    <div className="score-extra first-touchdown">
       <span className="shrink-0 text-muted-foreground">1st TD</span>
       {scorer ? (
         <>
@@ -606,7 +628,7 @@ function FirstTdLine({ game, scorer }: { game: ScoreGame; scorer: FirstTdScorer 
               className="size-3.5 shrink-0 object-contain"
             />
           )}
-          <span className="min-w-0 truncate" title={[scorer.name, scorer.how].filter(Boolean).join(" ")}>
+          <span className="min-w-0" title={[scorer.name, scorer.how].filter(Boolean).join(" ")}>
             <PlayerLink href={scorer.espnUrl} className="font-semibold">
               {scorer.name}
             </PlayerLink>
@@ -632,7 +654,7 @@ function TotalPicksRecord({ picks }: { picks: TotalPick[] }) {
   if (decided.length === 0) return null;
   const hits = decided.filter((p) => p.status === "hit").length;
   return (
-    <p className="mt-3 flex items-center gap-1.5 type-caption text-muted-foreground">
+    <p className="mt-4 flex flex-wrap items-center gap-2 type-caption text-muted-foreground">
       <SiClaude aria-hidden className="size-3.5 text-[#D97757]" />
       Claude&apos;s over/under picks: <span className="text-foreground tabular-nums">{hits} of {decided.length}</span> right
     </p>
@@ -652,7 +674,7 @@ const PICK_MARK: Record<TotalPick["status"], { Icon: typeof Circle; label: strin
 function TotalPickLine({ pick }: { pick: TotalPick }) {
   const mark = PICK_MARK[pick.status];
   return (
-    <div className="flex items-center gap-1.5 border-t pt-2 type-fine" title={pick.note ?? undefined}>
+    <div className="score-extra" title={pick.note ?? undefined}>
       {pick.model === "claude" ? (
         <SiClaude role="img" aria-label="Claude's pick" className="size-3.5 shrink-0 text-[#D97757]" />
       ) : (
@@ -673,80 +695,113 @@ function TotalPickLine({ pick }: { pick: TotalPick }) {
   );
 }
 
+function TeamLogo({ team }: { team: ScoreGame["home"] }) {
+  return (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src={`/team-logos/nfl/${team.abbr.toLowerCase()}.png`}
+      alt=""
+      width={40}
+      height={40}
+      onError={(e) => (e.currentTarget.hidden = true)}
+      className="team-logo"
+    />
+  );
+}
+
+function Matchup({ game }: { game: ScoreGame }) {
+  const design = useDesign();
+  const started = game.state !== "pre";
+  const projected = !started && game.overUnder !== null && game.spread !== null
+    ? impliedPoints(game.overUnder, game.spread) : null;
+  const sides = ["away", "home"] as const;
+  const winner = (side: (typeof sides)[number]) =>
+    game.state === "post" && game[side].score > game[side === "away" ? "home" : "away"].score;
+  const points = (side: (typeof sides)[number]) => (
+    <span className="team-points">
+      {started ? game[side].score : projected ? (
+        <span title={`${game[side].abbr} implied points, from the over/under and spread`}>
+          {design === "volt" && <span className="implied-label">Implied</span>}
+          {projected[side].toLocaleString(undefined, { maximumFractionDigits: 1 })}
+        </span>
+      ) : "–"}
+    </span>
+  );
+
+  if (design === "press") {
+    // Use actual period counts to include overtime and leave unplayed quarters blank.
+    const periods = Array.from({ length: Math.max(4, game.away.quarters.length, game.home.quarters.length) }, (_, i) => i);
+    return (
+      <table className="box-score">
+        <thead>
+          <tr>
+            <th scope="col">Team</th>
+            {started ? periods.map((i) => (
+              <th key={i} scope="col">{i < 4 ? i + 1 : i === 4 ? "OT" : `OT${i - 3}`}</th>
+            )) : <th scope="col">Record</th>}
+            <th scope="col">{started ? "Pts" : "Implied"}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {sides.map((side) => {
+            const team = game[side];
+            return (
+              <tr key={side} data-winner={winner(side)}>
+                <th scope="row">
+                  <span className="box-team">
+                    <TeamLogo team={team} />
+                    <span className="team-name">{team.name}</span>
+                    <span className="team-abbr">{team.abbr}</span>
+                  </span>
+                </th>
+                {started ? periods.map((i) => <td key={i}>{team.quarters[i] ?? "–"}</td>) : <td>{team.record ?? "–"}</td>}
+                <td>{points(side)}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    );
+  }
+
+  return (
+    <div className="matchup">
+      {sides.map((side) => {
+        const team = game[side];
+        return (
+          <div key={side} className="score-side" data-winner={winner(side)}>
+            <TeamLogo team={team} />
+            <span className="team-info">
+              <span className="team-name">{team.name}</span>
+              <span className="team-abbr" title={team.name}>{team.abbr}</span>
+              {team.record && <span className="team-record">{team.record}</span>}
+            </span>
+            {points(side)}
+          </div>
+        );
+      })}
+      {projected && design !== "volt" && <span className="projection-label">Implied points</span>}
+    </div>
+  );
+}
+
 function GameCard({ game, firstTd, pick }: { game: ScoreGame; firstTd?: FirstTdScorer | null; pick?: TotalPick }) {
   const started = game.state !== "pre";
-  const final = game.state === "post";
   const kickoff = new Date(game.date).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" });
-  // Before kickoff each team's score slot shows the points the line implies for it instead.
-  const implied = game.overUnder !== null && game.spread !== null ? impliedPoints(game.overUnder, game.spread) : null;
-  // One side of the scorebug. The home side is mirrored, so both scores meet in the middle.
-  const side = (team: ScoreGame["home"], other: ScoreGame["home"], home: boolean) => {
-    const won = final && team.score > other.score;
-    const projected = implied && (home ? implied.home : implied.away);
-    return (
-      <div
-        className={cn(
-          "flex min-w-0 items-center gap-2",
-          home && "flex-row-reverse",
-          won ? "font-semibold text-hit" : final && "text-muted-foreground",
-        )}
-      >
-        {/* Small local files, so next/image would add nothing; a missing logo hides itself. */}
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src={`/team-logos/nfl/${team.abbr.toLowerCase()}.png`}
-          alt=""
-          width={24}
-          height={24}
-          onError={(e) => (e.currentTarget.hidden = true)}
-          className="size-6 shrink-0 object-contain"
-        />
-        <span className="min-w-0 truncate">{team.abbr}</span>
-        <span className={cn("shrink-0", home ? "mr-auto" : "ml-auto")}>
-          {started ? (
-            <span className="type-tagline tabular-nums">{team.score}</span>
-          ) : (
-            projected !== null && (
-              <span className="text-muted-foreground tabular-nums" title={`${team.abbr} implied points, from the over/under and spread`}>
-                {projected.toLocaleString(undefined, { maximumFractionDigits: 1 })}
-              </span>
-            )
-          )}
-        </span>
-      </div>
-    );
-  };
-
   const card = (
-    <article
-      aria-label={`${game.away.abbr} at ${game.home.abbr}`}
-      className="grid h-full min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-2 rounded-xl border bg-card px-4 py-3 type-caption"
-    >
-      {/* Kickoff or the game clock, and the line, lead the card. */}
-      <div className="flex items-center justify-between gap-3 border-b pb-2 type-fine tabular-nums">
-        <span className={cn("leading-none", game.state === "in" ? "text-primary" : "text-muted-foreground")}>
+    <article aria-label={`${game.away.abbr} at ${game.home.abbr}`} data-state={game.state} className="score-tile game-card">
+      <div className="game-header">
+        <span className="game-time">
+          {game.state === "in" && <span className="size-1.5 animate-pulse-soft rounded-full bg-current" aria-label="Live" />}
           {started ? game.detail : kickoff}
         </span>
-        <span className="flex items-center gap-2 leading-none text-muted-foreground">
-          {started && (
-            <span>
-              Total <span className="font-semibold text-foreground">{game.total}</span>
-            </span>
-          )}
-          {game.overUnder !== null && (
-            <span>
-              O/U <span className="text-foreground">{game.overUnder}</span>
-            </span>
-          )}
-          {final && game.overUnder !== null && <OverUnderBadge total={game.total} line={game.overUnder} />}
+        <span className="game-line">
+          {started && <span>Total <b>{game.total}</b></span>}
+          {game.overUnder !== null && <span>O/U <b>{game.overUnder}</b></span>}
+          {game.state === "post" && game.overUnder !== null && <OverUnderBadge total={game.total} line={game.overUnder} />}
         </span>
       </div>
-      {/* The scorebug: away on the left, home on the right, scores meeting at the divider. */}
-      <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 py-1">
-        {side(game.away, game.home, false)}
-        <span aria-hidden className="h-6 w-px bg-border" />
-        {side(game.home, game.away, true)}
-      </div>
+      <Matchup game={game} />
       <FirstTdLine game={game} scorer={firstTd} />
       {pick && <TotalPickLine pick={pick} />}
     </article>
@@ -840,7 +895,7 @@ function FlipToggle({ back = false }: { back?: boolean }) {
 // evidence came from.
 function CardBack({ heading, note, sources }: { heading: ReactNode; note?: string | null; sources: PickSource[] }) {
   return (
-    <div className="flex h-full flex-col gap-2 overflow-y-auto overscroll-contain rounded-xl border bg-card px-4 py-3 type-fine">
+    <div className="score-tile flex h-full flex-col gap-3 overflow-y-auto overscroll-contain type-fine">
       <div className="flex min-w-0 items-center gap-1.5 text-muted-foreground">
         <SiClaude aria-hidden className="size-3.5 shrink-0 text-[#D97757]" />
         <span className="min-w-0 flex-1 truncate">{heading}</span>

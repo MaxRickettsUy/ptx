@@ -5,6 +5,7 @@ import "@fontsource/anton/latin-400.css";
 import "@fontsource-variable/space-grotesk";
 import "./globals.css";
 import "./designs.css";
+import "./scores.css";
 
 // Anything not built on Vercel (`pnpm dev`, or a local `pnpm build`) says so at the front of the
 // tab title, where a narrow tab still shows it, so it isn't mistaken for the live site.

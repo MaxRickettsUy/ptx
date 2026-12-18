@@ -1,0 +1,251 @@
+/* Use the board's gutters and banner. Only the games and picks scroll. */
+.scores-layout, .classic-week { margin-inline: auto; width: 100%; max-width: 1550px; }
+.scores-layout {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ticket-gap);
+}
+.scores-body {
+  overflow-y: auto;
+  padding: 5px;
+  margin: -5px;
+}
+.scores-page .date-links > * { background: none; }
+.score-sort {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted-foreground);
+  font-size: 13px;
+  font-weight: 600;
+  > span { margin-right: 8px; }
+  a { padding: 8px 12px; border-radius: min(8px, var(--radius)); transition: background .18s; }
+  a:hover { color: var(--foreground); }
+  [aria-current] { background: var(--primary); color: var(--primary-foreground); }
+}
+.scores-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+  gap: var(--ticket-gap);
+}
+.score-tile {
+  --tile-space: 20px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--card);
+  padding: var(--tile-space);
+  min-width: 0;
+  transition: border-color .16s;
+}
+.scores-body [data-face] .score-tile:hover { border-color: var(--muted-foreground); }
+.scores-body [data-flip-toggle] { color: var(--primary); font-weight: 600; }
+.score-heading {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  font: 700 23px/1.2 var(--title);
+  letter-spacing: -.03em;
+}
+.game-card {
+  container: game / inline-size;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.game-header, .game-line, .game-time, .score-extra {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  line-height: 1.4;
+  font-size: 12px;
+}
+.game-header {
+  justify-content: space-between;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border);
+  flex-wrap: wrap;
+  color: var(--muted-foreground);
+}
+.game-time { font-weight: 650; }
+.game-line {
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  b { font-weight: 600; color: var(--foreground); }
+}
+.game-card[data-state=in] {
+  border-color: color-mix(in srgb, var(--primary) 65%, var(--border));
+  .game-time { color: var(--primary); }
+}
+.score-extra { border-top: 1px solid var(--border); padding-top: 12px; }
+.first-touchdown { overflow-wrap: anywhere; }
+.matchup {
+  position: relative;
+  flex: 1;
+  display: grid;
+  align-content: center;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.score-side {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.team-logo { width: 36px; height: 36px; object-fit: contain; flex: none; }
+.team-info { display: grid; gap: 3px; min-width: 0; font-weight: 650; }
+.team-name { font: 700 18px/1.2 var(--title); }
+.team-abbr { display: none; }
+.team-record { color: var(--muted-foreground); font: 500 12px/1.3 system-ui; }
+.team-points { font: var(--display); font-size: 32px; }
+.projection-label {
+  grid-column: 1 / -1;
+  text-align: center;
+  font-size: 11px;
+  color: var(--muted-foreground);
+}
+[data-state=pre] .team-points { color: var(--muted-foreground); font-size: 23px; }
+[data-winner=true] .team-points { color: var(--hit); }
+
+/* Volt uses two team rows, with the live or projected numbers aligned on the right. */
+[data-design=volt] {
+  .score-heading { font: var(--display); font-size: 26px; text-transform: uppercase; letter-spacing: .01em; }
+  .matchup { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .team-logo { width: 40px; height: 40px; }
+  .score-side { gap: 12px; }
+  .team-points { margin-left: auto; }
+  .implied-label {
+    display: block;
+    margin-bottom: 3px;
+    font: 500 11px/1.2 system-ui;
+    color: var(--muted-foreground);
+  }
+  [data-state=pre] .team-points { color: var(--foreground); text-align: right; }
+  [data-state=in] .score-side .team-points { color: var(--primary); }
+  .game-card[data-state=in] { background: color-mix(in srgb, var(--primary) 5%, var(--card)); }
+}
+
+/* Press follows the paper ticket style, with ruled columns for the box score. */
+[data-design=press] {
+  .score-sort { padding-block: 8px; border-block: 2px solid var(--foreground); color: var(--foreground); }
+  .matchups { grid-template-columns: repeat(auto-fill, minmax(min(100%, 396px), 1fr)); }
+  .score-tile { box-shadow: 0 2px 0 var(--border); }
+  .score-heading { border-top: 4px solid; padding-top: 14px; font-size: 25px; }
+  .game-header { border-bottom: 1px dashed var(--muted-foreground); }
+  .game-time { color: var(--primary); }
+  .game-card[data-state=in] { box-shadow: inset 5px 0 var(--primary); }
+  .team-logo { width: 28px; height: 28px; }
+  .team-points { font: 400 22px/1.2 Anton, sans-serif; }
+  [data-state=pre] .team-points { font-size: 19px; }
+  [data-winner=true] .team-points { color: var(--primary); }
+}
+.box-score {
+  flex: 1;
+  width: 100%;
+  text-align: center;
+  th:first-child { text-align: left; }
+  thead th {
+    font: bold 10px/1.4 system-ui;
+    text-transform: uppercase;
+    letter-spacing: .08em;
+    color: var(--muted-foreground);
+    padding-bottom: 6px;
+  }
+  :is(th, td):not(:first-child) { padding-inline: 5px; }
+  :is(th, td):last-child { text-align: right; padding-right: 0; }
+  tbody tr + tr { border-top: 1px solid var(--border); }
+  tbody :is(th, td) { padding-block: 8px; }
+  tbody tr:last-child > * { padding-bottom: 0; }
+}
+.box-team { display: flex; gap: 10px; align-items: center; }
+@container game (max-width: 330px) {
+  .box-team .team-name { display: none; }
+  .box-team .team-abbr { display: inline; }
+}
+
+/* Orbit pairs each team's crest with its score across the center line. */
+[data-design=orbit] {
+  .score-sort a { border-radius: 30px; }
+  .score-tile { background: linear-gradient(135deg, #292542, #1c1931); }
+  .game-card[data-state=in] { background: linear-gradient(135deg, #48336b, #241d42); }
+  .matchup {
+    grid-template-columns: minmax(0, 1fr) auto auto minmax(0, 1fr);
+    gap: 8px 12px;
+    justify-items: center;
+    text-align: center;
+  }
+  .score-side { display: contents; }
+  .team-info { grid-area: 2 / 1; }
+  .score-side:nth-child(2) .team-info { grid-column: 4; }
+  .score-side:nth-child(2) .team-logo { grid-column: 4; }
+  .team-logo {
+    grid-area: 1 / 1;
+    width: 58px;
+    height: 58px;
+    padding: 8px;
+    border-radius: 50%;
+    background: #ffffff0b;
+    border: 1px solid #ffffff20;
+  }
+  .team-points { grid-area: 1 / 2; align-self: center; font-weight: 700; }
+  .score-side:nth-child(2) .team-points { grid-column: 3; }
+  .projection-label { grid-area: 2 / 2 / 3 / 4; }
+  .score-side:first-child .team-points { padding-right: 12px; border-right: 1px solid var(--border); }
+  .team-name { font-size: 16px; }
+  [data-state=in] .team-points { color: var(--hit); }
+}
+
+@container game (max-width: 325px) {
+  [data-design=orbit] {
+    .team-name { display: none; }
+    .team-abbr { display: inline; }
+  }
+}
+@container game (max-width: 275px) {
+  [data-design=orbit] {
+    .matchup { column-gap: 8px; }
+    .team-logo { width: 48px; height: 48px; }
+    .score-side:first-child .team-points { padding-right: 8px; }
+  }
+}
+
+/* Classic retains the compact mirrored scores and neutral controls. */
+.classic-week { display: flex; align-items: center; gap: 12px; }
+[data-design=classic] {
+  .scores-page { --radius: 6px; --title: system-ui; --display: 600 1em/1.2 system-ui; min-width: 0; }
+  .score-sort {
+    font-size: 14px;
+    font-weight: 400;
+    > span, a { padding: 6px 12px; border-radius: 30px; }
+    > span { margin: 0; background: #0004; }
+    [aria-current] { background: var(--secondary); color: var(--foreground); }
+  }
+  .score-tile { --tile-space: 16px; }
+  .game-card { gap: 12px; }
+  .matchup { gap: 8px 24px; }
+  .score-side { gap: 8px; }
+  .score-side:nth-child(2) { flex-direction: row-reverse; }
+  .team-logo { width: 26px; height: 26px; }
+  .team-name, .team-record { display: none; }
+  .team-abbr { display: inline; }
+  .team-points { margin-left: auto; font-size: 21px; }
+  .score-side:nth-child(2) .team-points { margin-left: 0; margin-right: auto; }
+  [data-state=pre] .team-points { font-size: 15px; }
+}
+
+@container board (max-width: 720px) {
+  .score-tile { --tile-space: 16px; }
+  .classic-week h1 { font-size: clamp(25px, 7.5cqw, 40px); }
+}
+@container board (max-width: 480px) {
+  .score-sort > span { display: none; }
+  .score-sort { justify-content: space-between; font-size: 12px; gap: 4px; }
+  [data-design] .score-sort a { padding-inline: 8px; font-size: 12px; }
+  .classic-week nav > * { width: 34px; height: 34px; }
+}
