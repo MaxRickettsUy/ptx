@@ -43,7 +43,9 @@ function GameArt({ football }: { football: boolean }) {
             <use href={`#${id}ball`} fill={`url(#${id})`} />
             <use href={`#${id}ball`} fill={`url(#${id}light)`} />
             <path fill="none" stroke="var(--ink)" strokeWidth="15" d="M-89 -50Q-74 0 -89 50M89 -50Q74 0 89 50" />
-            <path stroke="var(--ink)" strokeWidth="6" d="M-142 0Q0 -52 142 0M-38 -34v22m15 -24v22m15 -23v22m16 -22v22m15 -21v22m15 -20v22" />
+            <path fill="none" stroke="var(--ink)" strokeWidth="2.5" d="M-142 0Q0 -52 142 0" />
+            <path stroke="var(--ink)" strokeWidth="6" strokeLinecap="round"
+              d="M-38 -34v22m15 -24v22m15 -23v22m16 -22v22m15 -21v22m15 -20v22" />
           </>
         ) : (
           <>
