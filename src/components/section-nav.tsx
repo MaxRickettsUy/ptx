@@ -13,6 +13,7 @@ import {
   SidebarMenuItem,
   useSidebar,
 } from "@/components/ui/sidebar";
+import { DesignSwitcher, useDesign } from "./design";
 import { cn } from "@/lib/utils";
 
 const SECTIONS = [
@@ -25,11 +26,17 @@ const SECTIONS = [
 
 /** The app name and when the page's data was last fetched, at the top of each left panel. */
 export function PanelHeader({ live, fetchedAt }: { live: boolean; fetchedAt: string | null }) {
+  const design = useDesign();
   return (
     // Safari on the Mac lays a translucent strip of its toolbar over the top ~40px of the page,
     // so on desktop the panel's content starts below that, level with the main column's padding.
     <SidebarHeader className="gap-1 px-4 pt-5 pb-3 md:pt-14">
-      <p className="font-heading type-tagline font-semibold">ptx</p>
+      <div className="flex items-center justify-between gap-2">
+        <Link href="/" className="ptx-brand font-heading type-tagline font-semibold" aria-label="PTX home">
+          {design === "classic" ? "ptx" : "PTX"}
+        </Link>
+        <DesignSwitcher />
+      </div>
       <p className="flex items-center gap-2 type-fine text-muted-foreground">
         {live && (
           <span className="flex items-center gap-1.5 text-primary">
@@ -51,7 +58,7 @@ export function SectionNav() {
   const { setOpenMobile } = useSidebar();
 
   return (
-    <SidebarGroup>
+    <SidebarGroup className="sections">
       <SidebarGroupContent>
         <SidebarMenu>
           {SECTIONS.map(({ href, label, icon: Icon }) => (

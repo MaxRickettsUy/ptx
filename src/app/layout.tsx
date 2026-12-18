@@ -1,6 +1,10 @@
 import type { Metadata } from "next";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { DesignProvider } from "@/components/design";
+import "@fontsource/anton/latin-400.css";
+import "@fontsource-variable/space-grotesk";
 import "./globals.css";
+import "./designs.css";
 
 // Anything not built on Vercel (`pnpm dev`, or a local `pnpm build`) says so at the front of the
 // tab title, where a narrow tab still shows it, so it isn't mistaken for the live site.
@@ -14,9 +18,11 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className="dark h-full antialiased">
+    <html lang="en" data-design="volt" className="dark h-full antialiased">
       <body className="min-h-full">
-        <TooltipProvider>{children}</TooltipProvider>
+        <DesignProvider>
+          <TooltipProvider>{children}</TooltipProvider>
+        </DesignProvider>
       </body>
     </html>
   );

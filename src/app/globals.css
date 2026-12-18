@@ -147,7 +147,7 @@
 }
 
 /*
- * The app is always dark: layout.tsx sets this class on <html>. The spec only documents
+ * Classic uses the dark values below. The spec only documents
  * dark tiles, not dark cards, so the card and control values here extend its tile tokens.
  * The light values above are kept so removing the class gives a working light theme.
  */

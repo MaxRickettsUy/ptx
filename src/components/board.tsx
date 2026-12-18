@@ -1,6 +1,11 @@
 "use client";
 
-import { ChevronDown, ChevronRight, Circle, CircleCheck, CircleSlash, CircleX, Copy, Lock } from "lucide-react";
+import { BoardBanner } from "./board-banner";
+import { useDesign } from "./design";
+import {
+  ArrowDown, ArrowUp, ChevronDown, ChevronRight, Circle, CircleCheck, CircleSlash, CircleX,
+  Copy, FlaskConical, ListFilter, Lock, UserRound,
+} from "lucide-react";
 import Link from "next/link";
 import type { IconType } from "react-icons";
 import { BsOpenai } from "react-icons/bs";
@@ -164,41 +169,42 @@ export function Board() {
   const requested = useSearchParams().get("day");
   const day = days.find((d) => d.key === requested) ?? (requested ? null : days[0]) ?? null;
 
-  // Lanes hold previews; one slip at a time is shown in full. With room for the detail column
-  // there is always something in it (a live slip if there is one); in the slide-over, only what
-  // was tapped.
-  const hasDetailColumn = useMediaQuery(DETAIL_COLUMN_QUERY);
+  // The card and list layouts have room for details at smaller widths than Classic's three lanes.
+  const design = useDesign();
+  const classic = design === "classic";
+  const hasDetailColumn = useMediaQuery(classic ? DETAIL_COLUMN_QUERY : "(min-width: 1080px)");
   const isPhone = useMediaQuery(PHONE_QUERY);
   // Whether the left panel is showing on desktop; remembered across reloads.
   const [panelOpen, setPanelOpen] = useStoredFlag("parlay-board:side-panel-open", true);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [sort, setSort] = useStoredValue<SlipSort>("parlay-board:sort", "kickoff:asc", isSlipSort);
   const slips = sortSlips(day?.parlays ?? [], sort);
+  const [filter, setFilter] = useState<{ day: string; key: FilterKey } | null>(null);
+  const activeFilter = !classic && filter && filter.day === day?.key ? filter.key : "All";
+  const visible = activeFilter === "All" ? slips : slips.filter(FILTERS[activeFilter]);
   const selected =
-    slips.find((p) => p.id === selectedId) ??
-    (hasDetailColumn ? (slips.find((p) => p.status === "live") ?? slips[0] ?? null) : null);
+    visible.find((p) => p.id === selectedId) ??
+    (hasDetailColumn ? (visible.find((p) => p.status === "live") ?? visible[0] ?? null) : null);
   const actions: SlipActions = { onDelete: remove, onMarkLost: markLost, onLockIn: lockIn, onSetStake: setStake, onVoidLeg: voidLeg };
 
   return (
     <SidebarProvider open={panelOpen} onOpenChange={setPanelOpen}>
       <SidePanel board={board} days={days} activeKey={day?.key ?? null} />
-      {/* Once the lanes sit side by side the page itself stops scrolling and each lane scrolls instead.
-          Below that width they stack, where one page scroll is the only thing that makes sense. */}
-      <SidebarInset className="xl:h-svh xl:overflow-hidden">
-
+      <SidebarInset className={classic ? "xl:h-svh xl:overflow-hidden" : "arena"}>
+        {!classic && <BoardBanner day={day} days={days} />}
         {!board ? (
           <p className="py-32 text-center type-caption text-muted-foreground">
             {error ? `Couldn't load the board: ${error}` : "Loading the board…"}
           </p>
         ) : (
-          <section className="flex-1 px-5 py-20 xl:min-h-0 xl:pt-14 xl:pb-5 min-[1400px]:flex min-[1400px]:gap-5">
-            <div className="mx-auto w-full max-w-[1320px] xl:flex xl:h-full xl:flex-col min-[1400px]:min-w-0 min-[1400px]:flex-1">
-              {/* The button beside the title shows and hides the left panel: a drawer on a phone,
-                  a collapsing column on desktop. It lives here because there is no header bar. */}
-              <div className="flex items-center gap-3">
-                <SidebarTrigger className="size-11 shrink-0 rounded-full bg-secondary/80 text-muted-foreground" />
-                <h1 className="min-w-0 font-heading type-display sm:type-hero">{day ? `${day.label}.` : "Your parlays."}</h1>
-              </div>
+          <section className={classic ? "flex-1 px-5 py-20 xl:min-h-0 xl:pt-14 xl:pb-5 min-[1400px]:flex min-[1400px]:gap-5" : "board-layout"}>
+            <div className={classic ? "mx-auto w-full max-w-[1320px] xl:flex xl:h-full xl:flex-col min-[1400px]:min-w-0 min-[1400px]:flex-1" : "slip-list"}>
+              {classic && (
+                <div className="flex items-center gap-3">
+                  <SidebarTrigger className="size-11 shrink-0 rounded-full bg-secondary/80 text-muted-foreground" />
+                  <h1 className="min-w-0 font-heading type-display sm:type-hero">{day ? `${day.label}.` : "Your parlays."}</h1>
+                </div>
+              )}
 
               {problem && (
                 <p className="mt-8 max-w-xl rounded-xl border border-destructive/30 bg-card px-6 py-4 type-caption text-destructive">
@@ -223,21 +229,33 @@ export function Board() {
                 </p>
               )}
 
-              {day && <SortBar sort={sort} onSort={setSort} />}
-              {day && (
-                <Lanes key={day.key} parlays={slips} past={day.past} selectedId={selected?.id ?? null} onSelect={setSelectedId} />
-              )}
+              {day && (classic ? (
+                <>
+                  <SortBar sort={sort} onSort={setSort} />
+                  <Lanes key={day.key} parlays={slips} past={day.past} selectedId={selected?.id ?? null} onSelect={setSelectedId} />
+                </>
+              ) : (
+                <>
+                  <BoardTools slips={slips} active={activeFilter} sort={sort} onSort={setSort}
+                    onFilter={(key) => setFilter({ day: day.key, key })} />
+                  <div className="tickets" key={day.key + activeFilter}>
+                    {visible.map((parlay) => (
+                      <Ticket key={parlay.id} parlay={parlay} selected={parlay.id === selected?.id} onSelect={() => setSelectedId(parlay.id)} />
+                    ))}
+                    {!visible.length && (
+                      <p className="col-span-full py-16 text-center type-caption text-muted-foreground">
+                        No {activeFilter.toLowerCase()} slips.{" "}
+                        <button className="text-primary underline" onClick={() => setFilter(null)}>Show all</button>
+                      </p>
+                    )}
+                  </div>
+                </>
+              ))}
             </div>
 
-            {hasDetailColumn && day && (
-              <aside aria-label="Selected slip" className="h-full w-[26rem] shrink-0 rounded-xl bg-primary/75 p-1.5">
-                {selected ? (
-                  <SlipDetail key={selected.id} parlay={selected} {...actions} />
-                ) : (
-                  <p className="grid h-full place-items-center rounded-xl border border-dashed type-caption text-muted-foreground">
-                    Select a slip to see its legs.
-                  </p>
-                )}
+            {hasDetailColumn && selected && (
+              <aside aria-label="Selected slip" className={classic ? "h-full w-[26rem] shrink-0 rounded-xl bg-primary/75 p-1.5" : "inspection"}>
+                <SlipDetail key={selected.id} parlay={selected} {...actions} />
               </aside>
             )}
           </section>
@@ -527,7 +545,7 @@ const PARLAY_BADGE: Record<ParlayStatus, { label: string; variant: "default" | "
 function StatusBadge({ parlay }: { parlay: BoardParlay }) {
   const badge = PARLAY_BADGE[parlay.status];
   return (
-    <Badge variant={badge.variant} className={badge.className}>
+    <Badge data-outcome={parlay.status} variant={badge.variant} className={badge.className}>
       {parlay.status === "live" && <span className="size-1.5 animate-pulse-soft rounded-full bg-current" />}
       {parlay.markedLost ? "Marked lost" : badge.label}
     </Badge>
@@ -799,13 +817,14 @@ function LockedInMark() {
 }
 
 function LabelMarks({ labels, className }: { labels: SlipLabels; className?: string }) {
+  const classic = useDesign() === "classic";
   const shown = labelMarks(labels);
   if (shown.length === 0) return null;
   return (
     <span className={cn("inline-flex items-center gap-1", className)}>
       {shown.map((label) => (
         <span key={label.key} role="img" aria-label={label.name} title={`${label.name}: ${label.hint}`} className="inline-flex">
-          {label.mark}
+          {classic ? label.mark : label.key === "human" ? <UserRound size={15} /> : label.key === "mock" ? <FlaskConical size={15} /> : label.mark}
         </span>
       ))}
     </span>
@@ -816,7 +835,7 @@ function LabelMarks({ labels, className }: { labels: SlipLabels; className?: str
 function StakeStrip({ parlay, onEdit }: { parlay: BoardParlay; onEdit: () => void }) {
   const { wager, payout } = parlay;
   const price = formatPrice(parlay);
-  const band = "shrink-0 cursor-pointer border-b px-(--card-spacing) py-2 text-left transition-colors hover:bg-muted/40";
+  const band = "wager-band shrink-0 cursor-pointer border-b px-(--card-spacing) py-2 text-left transition-colors hover:bg-muted/40";
 
   if (wager === null && price === null && payout === null) {
     return (
@@ -1179,7 +1198,7 @@ function LegRow({ leg, onVoid }: { leg: BoardLeg; onVoid: (voided: boolean) => v
   const headline = leg.quarters ? `${leg.quarters.filter((q) => q.status === "hit").length}/4` : leg.value;
 
   return (
-    <li className={cn("py-3 first:pt-0 last:pb-0", leg.voided && "opacity-60")}>
+    <li data-leg={leg.status} className={cn("py-3 first:pt-0 last:pb-0", leg.voided && "opacity-60")}>
       {/* One row for who and how many; the bet itself gets the full width underneath, since
           beside a photo on a narrow card it wrapped to three or four lines. */}
       <div className="flex items-center gap-2">
@@ -1250,5 +1269,106 @@ function LegRow({ leg, onVoid }: { leg: BoardLeg; onVoid: (voided: boolean) => v
         </span>
       </p>
     </li>
+  );
+}
+
+const FILTERS = {
+  All: () => true,
+  Live: (p: BoardParlay) => p.status === "live",
+  Pending: (p: BoardParlay) => p.status === "pending",
+  Settled: (p: BoardParlay) => p.status === "won" || p.status === "lost" || p.status === "push",
+};
+type FilterKey = keyof typeof FILTERS;
+
+function BoardTools({ slips, active, onFilter, sort, onSort }: {
+  slips: BoardParlay[];
+  active: FilterKey;
+  onFilter: (key: FilterKey) => void;
+  sort: SlipSort;
+  onSort: (sort: SlipSort) => void;
+}) {
+  const [key, direction] = sort.split(":") as [SortKey, "asc" | "desc"];
+  return (
+    <div className="board-tools">
+      <div role="group" aria-label="Filter slips" className="slip-filters">
+        {(Object.keys(FILTERS) as FilterKey[]).map((name) => (
+          <button key={name} aria-pressed={active === name} onClick={() => onFilter(name)}>
+            {name} <span>{slips.filter(FILTERS[name]).length}</span>
+          </button>
+        ))}
+      </div>
+      <div className="slip-sort">
+        <label>
+          <ListFilter size={16} />
+          <span>{SORT_KEYS.find((s) => s.key === key)?.label}</span>
+          <ChevronDown size={14} />
+          <select aria-label="Sort slips by" value={key} onChange={(e) => {
+            const next = e.target.value as SortKey;
+            onSort(`${next}:${next === "kickoff" ? "asc" : "desc"}`);
+          }}>
+            {SORT_KEYS.map(({ key, label }) => <option key={key} value={key}>{label}</option>)}
+          </select>
+        </label>
+        <button aria-label={direction === "asc" ? "Sort descending" : "Sort ascending"}
+          onClick={() => onSort(`${key}:${direction === "asc" ? "desc" : "asc"}`)}>
+          {direction === "asc" ? <ArrowUp size={16} /> : <ArrowDown size={16} />}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function Ticket({ parlay, selected, onSelect }: { parlay: BoardParlay; selected: boolean; onSelect: () => void }) {
+  const design = useDesign();
+  const { legs, wager, payout, sports, name } = parlay;
+  const hits = legs.filter((leg) => leg.status === "hit").length;
+  const players = [...new Map(legs.map((leg) => [leg.playerName, leg])).values()];
+  return (
+    <button className="ticket" aria-pressed={selected} onClick={onSelect}>
+      <span className="ticket-meta">
+        <LeagueLogos sports={sports} />
+        {sports.join(" + ").toUpperCase()} · {legs.length} {legs.length === 1 ? "leg" : "legs"}
+        {parlay.lockedIn && <LockedInMark />}
+        <LabelMarks labels={parlay.labels} />
+        <StatusBadge parlay={parlay} />
+      </span>
+      <strong className="ticket-name" title={name}>{name}</strong>
+      <span className="roster">
+        {design !== "press" && (
+          <span className="faces">
+            {players.slice(0, 4).map((player) => (
+              <Avatar key={player.id} title={player.playerName}>
+                {player.headshot && <AvatarImage src={player.headshot} alt="" />}
+                <AvatarFallback>{initials(player.playerName)}</AvatarFallback>
+              </Avatar>
+            ))}
+            {players.length > 4 && <span>+{players.length - 4}</span>}
+          </span>
+        )}
+        <TeamLogos teams={slipTeams(parlay)} />
+        {(wager !== null || payout !== null) && (
+          <span className="stake-summary">
+            {wager !== null && formatMoney(wager)}
+            {wager !== null && payout !== null && " → "}
+            {payout !== null && formatMoney(payout)}
+          </span>
+        )}
+      </span>
+      <span className="ticket-tally">
+        {design === "orbit" && (
+          <svg viewBox="0 0 48 48" aria-hidden="true">
+            <circle cx="24" cy="24" r="21" stroke="var(--track)" />
+            <circle cx="24" cy="24" r="21" stroke="var(--hit)" pathLength="100"
+              strokeDasharray={`${100 * hits / (legs.length || 1)} 100`} />
+          </svg>
+        )}
+        <b>{hits}/{legs.length}</b> hit
+      </span>
+      <span className="ticket-track">
+        {legs.map((leg) => leg.status === "live" ? <LegRing key={leg.id} leg={leg} className="size-4" /> :
+          <span key={leg.id} data-leg={leg.status}><LegMark status={leg.status} className="size-4" /></span>
+        )}
+      </span>
+    </button>
   );
 }
