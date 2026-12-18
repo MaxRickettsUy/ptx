@@ -39,6 +39,10 @@ function GameArt({ football }: { football: boolean }) {
       <g transform="translate(244 99) rotate(-28)" fill="var(--ink)">
         {football ? (
           <>
+            {/* Spin about the tip-to-tip axis. The back halves disappear behind the ball. */}
+            <path fill="none" stroke="currentColor" strokeWidth="2"
+              d="M-85 -12Q-88 -100 -65 -100M-96 -12Q-96 -90 -78 -90
+                 M85 12Q88 100 65 100M96 12Q96 90 78 90" />
             <path id={id + "ball"} d="M-146 0Q0 -167 146 0Q0 167 -146 0" />
             <use href={`#${id}ball`} fill={`url(#${id})`} />
             <use href={`#${id}ball`} fill={`url(#${id}light)`} />
@@ -46,6 +50,9 @@ function GameArt({ football }: { football: boolean }) {
             <path fill="none" stroke="var(--ink)" strokeWidth="2.5" d="M-142 0Q0 -52 142 0" />
             <path stroke="var(--ink)" strokeWidth="6" strokeLinecap="round"
               d="M-38 -34v22m15 -24v22m15 -23v22m16 -22v22m15 -21v22m15 -20v22" />
+            <path fill="currentColor"
+              d="M-65 -101Q-45 -101 -47 -12Q-50 -99 -65 -99Z M-78 -91Q-63 -91 -62 -44Q-67 -89 -78 -89Z
+                 M65 101Q45 101 47 12Q50 99 65 99Z M78 91Q63 91 62 44Q67 89 78 89Z" />
           </>
         ) : (
           <>
@@ -57,10 +64,12 @@ function GameArt({ football }: { football: boolean }) {
           </>
         )}
       </g>
-      <g fill="none" stroke="currentColor" transform="rotate(-21 245 90)">
-        <ellipse cx="245" cy="90" rx="203" ry="53" strokeWidth="2" strokeDasharray="493 440" />
-        <ellipse cx="245" cy="90" rx="218" ry="59" strokeDasharray="391 600" />
-      </g>
+      {!football && (
+        <g fill="none" stroke="currentColor" transform="rotate(-21 245 90)">
+          <ellipse cx="245" cy="90" rx="203" ry="53" strokeWidth="2" strokeDasharray="493 440" />
+          <ellipse cx="245" cy="90" rx="218" ry="59" strokeDasharray="391 600" />
+        </g>
+      )}
       <path fill="currentColor" d="m375 72 4 17 16 4-16 4-4 17-4-17-16-4 16-4zM108 37l3 10 10 3-10 3-3 10-3-10-10-3 10-3z" />
     </svg>
   );
