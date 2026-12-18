@@ -151,8 +151,10 @@
   container: board / inline-size;
   height: 100dvh;
   overflow: hidden;
-  padding: clamp(15px, 2vw, 36px);
-  gap: 22px;
+  --board-gap: 20px;
+  --ticket-gap: 16px;
+  padding: clamp(16px, 2vw, 32px);
+  gap: var(--board-gap);
 }
 .board-banner, .board-layout { width: 100%; max-width: 1550px; margin-inline: auto; }
 .board-banner {
@@ -188,7 +190,7 @@
   text-transform: uppercase;
   letter-spacing: .11em;
 }
-.board-kicker { gap: 10px; color: var(--primary); }
+.board-kicker { gap: 12px; color: var(--primary); }
 .board-kicker [data-sidebar=trigger] {
   margin-left: -5px;
   color: inherit;
@@ -197,12 +199,12 @@
   svg { width: 19px; height: 19px; }
 }
 .date-links {
-  gap: 4px;
+  gap: 8px;
   > * {
     display: grid;
     place-items: center;
-    width: 27px;
-    height: 27px;
+    width: 30px;
+    height: 30px;
     border: 1px solid color-mix(in srgb, currentColor 30%, transparent);
     border-radius: 50%;
     color: var(--foreground);
@@ -211,18 +213,18 @@
   svg { width: 15px; height: 15px; }
   a:hover { color: var(--primary); }
 }
-.board-date h1 { margin-top: 8px; font-size: clamp(36px, 4.7cqw, 64px); }
+.board-date h1 { margin-top: 12px; font-size: clamp(36px, 4.7cqw, 64px); }
 .day-totals {
   gap: clamp(16px, 2.3cqw, 40px);
   text-align: center;
   font-variant-numeric: tabular-nums;
   dt { color: var(--muted-foreground); }
   dd { margin-top: 8px; font: var(--display); font-size: 34px; }
-  dd span { font-size: .72em; color: var(--muted-foreground); }
+  dd span { margin-left: .12em; font-size: .72em; color: var(--muted-foreground); }
   div:nth-child(2) dd { color: var(--primary); }
 }
 /* Keep the banner and tools in flow. The tickets and selected slip scroll independently. */
-.board-layout { display: flex; flex: 1; min-height: 0; gap: 22px; }
+.board-layout { display: flex; flex: 1; min-height: 0; gap: var(--board-gap); }
 .slip-list {
   container: slips / inline-size;
   display: flex;
@@ -240,20 +242,20 @@
   flex: none;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 10px;
-  margin-bottom: 16px;
+  gap: 12px;
+  margin-bottom: var(--ticket-gap);
   font-size: 13px;
   letter-spacing: -.01em;
   font-weight: 600;
   color: var(--muted-foreground);
 }
 .slip-filters {
-  gap: 4px;
+  gap: 6px;
   button {
     display: flex;
     align-items: center;
     gap: 6px;
-    padding: 8px 10px;
+    padding: 8px 12px;
     border-radius: 8px;
     transition: background .18s;
   }
@@ -280,15 +282,16 @@
   padding: 5px;
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 268px), 1fr));
-  gap: 15px;
+  gap: var(--ticket-gap);
 }
 .ticket {
+  container: ticket / inline-size;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   grid-template-rows: auto 1fr auto auto;
   align-items: center;
-  gap: 14px;
-  padding: 18px;
+  gap: 16px;
+  padding: 20px;
   background: var(--card);
   border: 1px solid var(--border);
   border-radius: var(--radius);
@@ -306,47 +309,43 @@
 .ticket-meta, .ticket-name, .roster { grid-column: 1 / -1; }
 .ticket-meta {
   display: flex;
-  gap: 7px;
+  gap: 10px;
   align-items: center;
   flex-wrap: wrap;
   letter-spacing: .055em;
   [data-outcome] { margin-left: auto; }
 }
 .ticket-name {
-  font: 700 19px/1.2 var(--title);
+  font: 700 19px/1.25 var(--title);
   color: var(--foreground);
   letter-spacing: -.035em;
-  align-self: start;
+  align-self: center;
   overflow-wrap: anywhere;
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   overflow: hidden;
-  min-height: 2.4em;
 }
 .roster {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   justify-content: space-between;
-  gap: 8px;
+  gap: 12px 16px;
 }
 .faces {
   display: flex;
   align-items: center;
-  padding-left: 8px;
-  > span {
-    width: 38px;
-    height: 38px;
-    border: 2px solid var(--card);
-    border-radius: 50%;
-    margin-left: -8px;
+  gap: 5px;
+  [data-slot=avatar] {
+    width: 32px;
+    height: 32px;
     background: var(--track);
-    font: 600 12px/34px system-ui;
-    text-align: center;
   }
+  > span:last-child:not([data-slot]) { font-size: 12px; }
 }
-.stake-summary { font-weight: 600; font-variant-numeric: tabular-nums; }
+.stake-summary { font-weight: 600; font-variant-numeric: tabular-nums; word-spacing: 2px; }
+.ticket-result { display: contents; }
 .ticket-tally {
   grid-area: 4 / 2;
   font-size: 12px;
@@ -356,7 +355,7 @@
 }
 .ticket-track {
   display: flex;
-  gap: 4px;
+  gap: 6px;
   flex-wrap: wrap;
   align-items: center;
 }
@@ -365,14 +364,15 @@
 [data-leg=live] { --leg-color: var(--primary); }
 
 /* Slip detail, also used in the phone drawer and tablet sheet. */
+[data-slot=slip-detail] { --card-spacing: 16px; }
+[data-slot=slip-legs] { padding-block: 16px; }
 [data-design]:not([data-design=classic]) [data-slot=slip-detail] {
-  --card-spacing: 18px;
+  --card-spacing: 20px;
   [data-slot=card-title] { font-size: 20px; line-height: 1.18; letter-spacing: -.035em; overflow-wrap: anywhere; }
   [data-slot=card-header] { background: color-mix(in srgb, var(--primary) 4%, var(--card)); }
-  [data-slot=slip-legs] { padding-block: 16px; }
   [data-slot=avatar] { background: var(--track); width: 33px; height: 33px; }
   [data-leg] > div:first-child {
-    gap: 9px;
+    gap: 12px;
     > svg { order: 1; width: 18px; height: 18px; }
     p:last-child { color: var(--leg-color); font: 700 22px var(--title); }
     a { text-decoration: none; font-size: 15px; }
@@ -396,7 +396,8 @@
     background: currentColor;
     box-shadow: .16em 0 currentColor;
   }
-  .ticket-track > span {
+  /* Mixed live and graded legs use equally sized marks. Settled slips get a segmented bar. */
+  .ticket-track:not(:has(> svg)) > span {
     background: var(--leg-color, var(--track));
     flex: 1;
     min-width: 6px;
@@ -427,30 +428,35 @@
   .day-totals dd { font-style: normal; }
   .design-switch, .slip-sort, .slip-filters button { border-radius: 2px; }
   .board-tools { border-block: 2px solid; padding-block: 8px; color: var(--foreground); }
-  .tickets { grid-template-columns: 100%; gap: 12px; }
+  .tickets { grid-template-columns: 100%; }
   .ticket {
-    position: relative;
-    grid-template-columns: minmax(0,1fr) 90px;
+    grid-template-columns: minmax(0,1fr) 116px;
     grid-template-rows: auto 1fr auto;
-    gap: 9px 16px;
-    padding: 15px 18px;
+    gap: 12px 20px;
+    padding: 18px 20px;
     box-shadow: 0 2px 0 var(--border);
   }
   .ticket[aria-pressed=true] { box-shadow: inset 5px 0 var(--primary); }
   .ticket-meta, .ticket-name, .roster { grid-column: 1; }
-  .ticket-name { font: 700 21px/1.08 Georgia, serif; min-height: 0; }
-  .ticket-tally {
+  .ticket-name { font: 700 21px/1.2 Georgia, serif; }
+  .ticket-result {
     grid-area: 1 / 2 / 4;
-    border-left: 1px dashed var(--muted-foreground);
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
     align-self: stretch;
+    gap: 12px;
+    border-left: 1px dashed var(--muted-foreground);
+    padding-left: 20px;
+  }
+  .ticket-tally {
     text-align: center;
-    padding: 12px 0 24px 16px;
     text-transform: uppercase;
     font-family: monospace;
-    b { display: block; font: 400 26px Anton, sans-serif; color: var(--primary); }
+    b { display: block; margin-bottom: 4px; font: 400 26px Anton, sans-serif; color: var(--primary); }
   }
-  .ticket-track { grid-area: 3 / 2; padding-left: 16px; justify-content: center; gap: 2px; }
-  .ticket-track svg { width: 14px; height: 14px; }
+  .ticket-track { justify-content: center; gap: 5px; }
+  .ticket-track svg { width: 15px; height: 15px; }
   .inspection { border-top: 5px solid var(--foreground); }
   [data-slot=slip-detail] [data-slot=card-title] { font-family: Georgia, serif; font-size: 23px; }
 }
@@ -468,16 +474,15 @@
   .slip-filters button, .slip-sort, .design-switch { border-radius: 30px; }
   .tickets { grid-template-columns: repeat(auto-fill, minmax(min(100%, 350px), 1fr)); }
   .ticket {
-    grid-template-columns: 1fr 68px;
-    grid-template-rows: auto 1fr auto auto;
-    gap: 10px;
+    grid-template-columns: minmax(0,1fr) 68px;
+    gap: 14px 20px;
     background: linear-gradient(135deg, #292542, #1c1931);
   }
   .ticket[aria-pressed=true] {
     background: linear-gradient(135deg, #48336b, #241d42);
     box-shadow: 0 6px 22px #0d001a45;
   }
-  .ticket-name { grid-column: 1; min-height: auto; align-self: center; }
+  .ticket-name { grid-column: 1; }
   .ticket-tally {
     position: relative;
     display: grid;
@@ -490,14 +495,14 @@
     svg { position: absolute; inset: 0; fill: none; stroke-width: 3px; transform: rotate(-90deg); }
     b { font: 700 18px var(--title); }
   }
-  .roster { grid-column: 1; justify-content: flex-start; gap: 12px; }
+  .roster { grid-column: 1; justify-content: flex-start; }
   .ticket-track { grid-column: 1 / -1; }
   [data-slot=slip-detail] [data-leg] {
     border: none;
     background: #ffffff07;
-    padding: 13px;
+    padding: 16px;
     border-radius: 14px;
-    margin-bottom: 8px;
+    + [data-leg] { margin-top: 12px; }
   }
 }
 
@@ -510,7 +515,7 @@
 @container board (max-width: 720px) {
   .board-banner { align-items: flex-start; flex-direction: column; padding: 16px; gap: 17px; }
   .board-date { width: 100%; }
-  .board-kicker { gap: 7px; }
+  .board-kicker { gap: 10px; }
   .board-kicker .design-switch { margin-left: auto; padding: 6px 8px; gap: 5px; }
   [data-design] .game-art { left: 94%; opacity: .54; mask-image: linear-gradient(90deg, transparent 28%, black 58%); }
   [data-design=press] .game-art { width: 42%; top: 25%; opacity: .45; }
@@ -521,44 +526,79 @@
   [data-design=volt] .board-date h1 { font-size: clamp(26px, 9cqw, 42px); }
 }
 @container slips (max-width: 520px) {
-  .slip-filters { gap: 0; }
-  .slip-filters button { font-size: 12px; gap: 3px; padding: 8px; }
+  .slip-filters { gap: 4px; }
+  .slip-filters button { font-size: 12px; gap: 5px; padding: 8px; }
   .slip-sort label { font-size: 12px; }
-  .tickets { gap: 12px; }
-  .ticket { padding: 15px; gap: 12px; }
-  [data-design=press] .ticket { grid-template-columns: minmax(0,1fr) 74px; padding: 12px; gap: 9px; }
-  [data-design=press] :is(.ticket-tally,.ticket-track) { padding-left: 7px; }
+  .ticket { padding: 16px; gap: 14px; }
+  [data-design=press] .ticket { grid-template-columns: minmax(0,1fr) 84px; padding: 16px; gap: 12px 16px; }
+  [data-design=press] .ticket-result { padding-left: 12px; }
+  [data-design=press] .ticket-track { gap: 4px; }
+  [data-design=press] .ticket-track svg { width: 14px; height: 14px; }
   [data-design=press] .ticket-name { font-size: 18px; }
 }
-@container slips (max-width: 410px) {
+@container ticket (max-width: 360px) {
+  [data-design=volt] .stake-summary { flex-basis: 100%; }
+  [data-design=orbit] {
+    .ticket-name { grid-column: 1 / -1; }
+    .ticket-tally { grid-area: 3 / 2 / 5; }
+    .ticket-track { grid-column: 1; }
+  }
+}
+@container ticket (max-width: 285px) {
+  .faces [data-slot=avatar] { width: 28px; height: 28px; }
+  .ticket-meta { gap: 8px; }
+  .roster { column-gap: 12px; }
+}
+@container slips (max-width: 475px) {
   .slip-sort label {
     padding: 9px;
     svg:first-child { display: block; }
     span, svg:last-of-type { display: none; }
   }
-  .slip-filters button { padding: 8px 6px; }
+  .slip-filters button { padding: 8px 7px; }
   .ticket-name { -webkit-line-clamp: 3; }
 }
-@container slips (max-width: 306px) {
+@container slips (max-width: 340px) {
   .slip-filters span { display: none; }
+  /* A horizontal stub leaves space for the title and badge on the smallest phones. */
+  [data-design=press] {
+    .ticket { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; }
+    .ticket-result {
+      grid-area: auto;
+      flex-direction: row;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      border-left: 0;
+      border-top: 1px dashed var(--muted-foreground);
+      padding: 12px 0 0;
+    }
+    .ticket-tally b { display: inline; margin-right: 4px; font-size: 18px; }
+  }
 }
 @media (max-width: 767px) {
-  .arena { gap: 14px; }
+  .arena { --board-gap: 16px; }
   .board-kicker [data-sidebar=trigger] { width: 34px; height: 34px; }
-  .date-links > * { width: 30px; height: 30px; }
+  [data-design]:not([data-design=classic]) [data-slot=slip-detail] { --card-spacing: 16px; }
 }
 @container board (max-width: 345px) {
   .board-kicker { font-size: 10px; letter-spacing: .03em; }
   .board-kicker .design-switch svg:first-child { display: none; }
-  .day-totals { gap: 10px; }
+  .day-totals { gap: 16px; }
   .day-totals dt { letter-spacing: .04em; }
 }
 
+@container board (max-width: 320px) {
+  .board-kicker { gap: 8px; }
+  .date-links { gap: 6px; }
+  .day-totals { gap: 12px; }
+  .day-totals dd { font-size: 18px; }
+}
+
 @media (max-height: 640px) {
-  .arena { padding-block: 10px; gap: 10px; }
+  .arena { padding-block: 12px; --board-gap: 12px; --ticket-gap: 12px; }
   .board-banner { min-height: auto; padding-block: 8px; gap: 6px; }
-  [data-design] .board-date h1 { font-size: 26px; margin-top: 2px; }
-  .board-tools { margin-bottom: 10px; }
+  [data-design] .board-date h1 { font-size: 26px; margin-top: 8px; }
   /* On short screens scroll the whole slip so its controls don't crowd out the legs. */
   .inspection [data-slot=slip-detail] { max-height: none; }
 }

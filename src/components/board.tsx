@@ -197,7 +197,7 @@ export function Board() {
             {error ? `Couldn't load the board: ${error}` : "Loading the board…"}
           </p>
         ) : (
-          <section className={classic ? "flex-1 px-5 py-20 xl:min-h-0 xl:pt-14 xl:pb-5 min-[1400px]:flex min-[1400px]:gap-5" : "board-layout"}>
+          <section className={classic ? "flex-1 px-4 py-5 md:px-5 md:pt-12 xl:min-h-0 min-[1400px]:flex min-[1400px]:gap-5" : "board-layout"}>
             <div className={classic ? "mx-auto w-full max-w-[1320px] xl:flex xl:h-full xl:flex-col min-[1400px]:min-w-0 min-[1400px]:flex-1" : "slip-list"}>
               {classic && (
                 <div className="flex items-center gap-3">
@@ -364,7 +364,7 @@ function SidePanel({ board, days, activeKey }: { board: BoardData | null; days: 
         {group("Earlier", [...(yesterday ? [dayItem(yesterday)] : []), ...rollups.map(rollupItem)])}
       </SidebarContent>
       <SidebarFooter className="px-4 pb-5 type-fine text-muted-foreground">
-        <p>
+        <p className={process.env.NODE_ENV === "development" ? "pl-12" : undefined}>
           Build with <code className="font-mono text-foreground">/parlay</code> in Claude Code
         </p>
       </SidebarFooter>
@@ -435,8 +435,8 @@ function sortSlips(parlays: BoardParlay[], sort: SlipSort): BoardParlay[] {
 function SortBar({ sort, onSort }: { sort: SlipSort; onSort: (sort: SlipSort) => void }) {
   const [current, direction] = sort.split(":") as [SortKey, "asc" | "desc"];
   return (
-    <div role="group" aria-label="Sort slips" className="mt-6 flex flex-wrap items-center gap-1 type-caption">
-      <span className="mr-1 rounded-full bg-black/30 px-3 py-1 text-muted-foreground">Sort by</span>
+    <div role="group" aria-label="Sort slips" className="mt-5 flex flex-wrap items-center gap-2 type-caption">
+      <span className="rounded-full bg-black/30 px-3 py-1.5 text-muted-foreground">Sort by</span>
       {SORT_KEYS.map(({ key, label }) => {
         const active = key === current;
         const flipped = direction === "asc" ? "desc" : "asc";
@@ -448,7 +448,7 @@ function SortBar({ sort, onSort }: { sort: SlipSort; onSort: (sort: SlipSort) =>
             aria-pressed={active}
             onClick={() => onSort(next)}
             className={cn(
-              "cursor-pointer rounded-full px-3 py-1 transition-colors",
+              "cursor-pointer rounded-full px-3 py-1.5 transition-colors",
               active ? "bg-secondary text-foreground" : "text-muted-foreground hover:text-foreground",
             )}
           >
@@ -485,7 +485,7 @@ function Lanes({
   return (
     <div
       style={{ "--lanes": columns } as React.CSSProperties}
-      className="mt-4 grid items-start gap-5 xl:min-h-0 xl:flex-1 xl:grid-cols-(--lanes) xl:grid-rows-[minmax(0,1fr)]"
+      className="mt-5 grid items-start gap-5 xl:min-h-0 xl:flex-1 xl:grid-cols-(--lanes) xl:grid-rows-[minmax(0,1fr)]"
     >
       {LANES.map((lane) => {
         const slips = slipsIn(lane);
@@ -521,7 +521,7 @@ function Lanes({
                 {lane.empty}
               </p>
             ) : (
-              <div data-slot="lane-body" className="grid gap-3 sm:grid-cols-2 xl:flex xl:min-h-0 xl:flex-col xl:overflow-y-auto">
+              <div data-slot="lane-body" className="grid gap-4 sm:grid-cols-2 md:grid-cols-1 lg:grid-cols-2 xl:flex xl:min-h-0 xl:flex-col xl:overflow-y-auto">
                 {slips.map((parlay) => (
                   <SlipPreview key={parlay.id} parlay={parlay} selected={parlay.id === selectedId} onSelect={() => onSelect(parlay.id)} />
                 ))}
@@ -596,7 +596,7 @@ function SlipPreview({ parlay, selected, onSelect }: { parlay: BoardParlay; sele
       aria-pressed={selected}
       onClick={onSelect}
       className={cn(
-        "grid w-full shrink-0 cursor-pointer grid-cols-[minmax(0,1fr)] gap-2.5 border p-4 text-left transition-colors",
+        "grid w-full shrink-0 cursor-pointer grid-cols-[minmax(0,1fr)] gap-3 rounded-lg border p-4 text-left transition-colors",
         selected ? "border-primary" : "border-transparent",
         // A winner is tinted green; mixed into the card colour so it stays as solid as the others.
         parlay.status === "won"
@@ -604,14 +604,14 @@ function SlipPreview({ parlay, selected, onSelect }: { parlay: BoardParlay; sele
           : "bg-card hover:bg-accent",
       )}
     >
-      <span className="flex items-center justify-between gap-3">
-        <span className="min-w-0 truncate type-fine font-semibold">{parlay.name}</span>
-        <span className="flex shrink-0 items-center gap-1">
+      <span className="flex items-start justify-between gap-3">
+        <span className="line-clamp-3 min-w-0 type-caption font-semibold wrap-anywhere">{parlay.name}</span>
+        <span className="flex shrink-0 items-center gap-1.5">
           {parlay.lockedIn && <LockedInMark />}
           <LabelMarks labels={parlay.labels} className="type-fine" />
         </span>
       </span>
-      <span className="flex flex-wrap gap-1">
+      <span className="flex flex-wrap gap-1.5">
         {/* In the In progress lane, a leg still being played fills a ring towards its line. */}
         {parlay.legs.map((leg) =>
           parlay.status === "live" && leg.status === "live" ? (
@@ -622,20 +622,22 @@ function SlipPreview({ parlay, selected, onSelect }: { parlay: BoardParlay; sele
         )}
       </span>
       {(summary || teams.length > 0 || parlay.sports.length > 0) && (
-        <span className="flex min-w-0 items-center gap-2">
-          <LeagueLogos sports={parlay.sports} />
-          {summary && (
-            <span className="flex min-w-0 items-center gap-1.5 type-fine text-muted-foreground">
-              {emoji ? (
-                <span aria-hidden className="shrink-0 leading-none">
-                  {emoji}
-                </span>
-              ) : (
-                <span className={cn("size-1.5 shrink-0 rounded-full", dot)} />
-              )}
-              <span className="truncate">{summary}</span>
-            </span>
-          )}
+        <span className="flex min-w-0 flex-wrap items-center gap-2.5">
+          <span className="flex min-w-0 items-center gap-2 type-fine text-muted-foreground">
+            <LeagueLogos sports={parlay.sports} />
+            {summary && (
+              <>
+                {emoji ? (
+                  <span aria-hidden className="shrink-0 leading-none">
+                    {emoji}
+                  </span>
+                ) : (
+                  <span className={cn("size-1.5 shrink-0 rounded-full", dot)} />
+                )}
+                <span className="wrap-anywhere">{summary}</span>
+              </>
+            )}
+          </span>
           <TeamLogos teams={teams} className="ml-auto" />
         </span>
       )}
@@ -679,7 +681,7 @@ function TeamLogos({ teams, className }: { teams: { abbr: string; logo: string }
   const shown = teams.slice(0, teams.length > MAX_LOGOS ? MAX_LOGOS - 1 : MAX_LOGOS);
   const rest = teams.length - shown.length;
   return (
-    <span className={cn("flex shrink-0 items-center gap-1", className)} title={teams.map((t) => t.abbr).join(", ")}>
+    <span className={cn("flex shrink-0 items-center gap-1.5", className)} title={teams.map((t) => t.abbr).join(", ")}>
       {shown.map((team) => (
         // Small local files, so next/image would add nothing. A team with no logo on disk hides its
         // broken image rather than showing one.
@@ -718,8 +720,8 @@ function SlipDetail({
       <CardHeader className="shrink-0 grid-cols-[minmax(0,1fr)] rounded-none border-b pt-(--card-spacing)">
         {/* In the slide-over, the close button sits over the top-right corner. */}
         <CardTitle className={cn(inSheet && "pr-10")}>{parlay.name}</CardTitle>
-        <div className="mt-1.5 flex min-w-0 flex-col items-start gap-2">
-          <div className="flex items-center gap-2.5">
+        <div className="mt-2 flex min-w-0 flex-col items-start gap-2.5">
+          <div className="flex flex-wrap items-center gap-3">
             <LeagueLogos sports={parlay.sports} />
             <StatusBadge parlay={parlay} />
             {parlay.lockedIn && <LockedInMark />}
@@ -821,7 +823,7 @@ function LabelMarks({ labels, className }: { labels: SlipLabels; className?: str
   const shown = labelMarks(labels);
   if (shown.length === 0) return null;
   return (
-    <span className={cn("inline-flex items-center gap-1", className)}>
+    <span className={cn("inline-flex items-center gap-1.5", className)}>
       {shown.map((label) => (
         <span key={label.key} role="img" aria-label={label.name} title={`${label.name}: ${label.hint}`} className="inline-flex">
           {classic ? label.mark : label.key === "human" ? <UserRound size={15} /> : label.key === "mock" ? <FlaskConical size={15} /> : label.mark}
@@ -835,7 +837,7 @@ function LabelMarks({ labels, className }: { labels: SlipLabels; className?: str
 function StakeStrip({ parlay, onEdit }: { parlay: BoardParlay; onEdit: () => void }) {
   const { wager, payout } = parlay;
   const price = formatPrice(parlay);
-  const band = "wager-band shrink-0 cursor-pointer border-b px-(--card-spacing) py-2 text-left transition-colors hover:bg-muted/40";
+  const band = "wager-band shrink-0 cursor-pointer border-b px-(--card-spacing) py-3 text-left transition-colors hover:bg-muted/40";
 
   if (wager === null && price === null && payout === null) {
     return (
@@ -860,7 +862,7 @@ function StakeStrip({ parlay, onEdit }: { parlay: BoardParlay; onEdit: () => voi
     <button type="button" onClick={onEdit} aria-label={`Edit wager and odds for ${parlay.name}`} className={cn(band, "grid grid-cols-3 gap-3")}>
       {cells.map((cell) => (
         <span key={cell.label} className="min-w-0">
-          <span className="block type-fine text-muted-foreground">{cell.label}</span>
+          <span className="mb-1 block type-fine text-muted-foreground">{cell.label}</span>
           <span className={cn("block truncate type-caption font-semibold tabular-nums", cell.className)}>{cell.value}</span>
         </span>
       ))}
@@ -987,13 +989,11 @@ function SlipFooter({
 }: { parlay: BoardParlay; hits: number } & Pick<SlipActions, "onDelete" | "onMarkLost" | "onLockIn">) {
   const linkClass = "h-auto px-0 type-fine";
   return (
-    <CardFooter className="shrink-0 flex-col items-stretch gap-1.5 rounded-none py-3 type-fine text-muted-foreground">
-      <div className="flex items-center justify-between gap-4">
-        {/* Everything here stays on one line: the date drops out when the card is narrow (a phone,
-            or three lanes on a small laptop), and the tally truncates before the actions ever wrap. */}
+    <CardFooter className="shrink-0 flex-col items-stretch gap-2.5 rounded-none py-3.5 type-fine text-muted-foreground">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <span className="min-w-0 truncate">
           {hits} of {parlay.legs.length} legs hit
-          <span className="hidden @[22rem]/slip:inline">
+          <span className="hidden @[25rem]/slip:inline">
             {" · Added "}
             {new Date(parlay.createdAt).toLocaleDateString([], { month: "short", day: "numeric" })}
           </span>
@@ -1198,7 +1198,7 @@ function LegRow({ leg, onVoid }: { leg: BoardLeg; onVoid: (voided: boolean) => v
   const headline = leg.quarters ? `${leg.quarters.filter((q) => q.status === "hit").length}/4` : leg.value;
 
   return (
-    <li data-leg={leg.status} className={cn("py-3 first:pt-0 last:pb-0", leg.voided && "opacity-60")}>
+    <li data-leg={leg.status} className={cn("py-4 first:pt-0 last:pb-0", leg.voided && "opacity-60")}>
       {/* One row for who and how many; the bet itself gets the full width underneath, since
           beside a photo on a narrow card it wrapped to three or four lines. */}
       <div className="flex items-center gap-2">
@@ -1215,7 +1215,7 @@ function LegRow({ leg, onVoid }: { leg: BoardLeg; onVoid: (voided: boolean) => v
           {started ? headline : "–"}
         </p>
       </div>
-      <div className="mt-1 flex items-baseline gap-3 type-fine text-muted-foreground">
+      <div className="mt-2 flex items-baseline gap-3 type-fine text-muted-foreground">
         <p className="min-w-0 flex-1">
           {leg.voided && <span className="font-semibold text-foreground">Voided · </span>}
           <span className={cn(leg.voided && "line-through")}>
@@ -1240,7 +1240,7 @@ function LegRow({ leg, onVoid }: { leg: BoardLeg; onVoid: (voided: boolean) => v
       </div>
 
       {leg.quarters ? (
-        <ol className="mt-2 grid grid-cols-4 gap-4">
+        <ol className="mt-3 grid grid-cols-4 gap-4">
           {leg.quarters.map((quarter, i) => {
             const quarterStarted = quarter.status !== "pending";
             return (
@@ -1255,12 +1255,12 @@ function LegRow({ leg, onVoid }: { leg: BoardLeg; onVoid: (voided: boolean) => v
           })}
         </ol>
       ) : (
-        <div className="mt-2">
+        <div className="mt-3">
           <LegBar leg={leg} value={leg.value} status={leg.status} started={started} />
         </div>
       )}
 
-      <p className="mt-1.5 flex justify-between type-fine text-muted-foreground">
+      <p className="mt-2.5 flex flex-wrap justify-between gap-x-3 gap-y-1 type-fine text-muted-foreground">
         <span>{leg.game.score ?? leg.game.label}</span>
         <span>
           {leg.game.state === "pre"
@@ -1354,20 +1354,22 @@ function Ticket({ parlay, selected, onSelect }: { parlay: BoardParlay; selected:
           </span>
         )}
       </span>
-      <span className="ticket-tally">
-        {design === "orbit" && (
-          <svg viewBox="0 0 48 48" aria-hidden="true">
-            <circle cx="24" cy="24" r="21" stroke="var(--track)" />
-            <circle cx="24" cy="24" r="21" stroke="var(--hit)" pathLength="100"
-              strokeDasharray={`${100 * hits / (legs.length || 1)} 100`} />
-          </svg>
-        )}
-        <b>{hits}/{legs.length}</b> hit
-      </span>
-      <span className="ticket-track">
-        {legs.map((leg) => leg.status === "live" ? <LegRing key={leg.id} leg={leg} className="size-4" /> :
-          <span key={leg.id} data-leg={leg.status}><LegMark status={leg.status} className="size-4" /></span>
-        )}
+      <span className="ticket-result">
+        <span className="ticket-tally">
+          {design === "orbit" && (
+            <svg viewBox="0 0 48 48" aria-hidden="true">
+              <circle cx="24" cy="24" r="21" stroke="var(--track)" />
+              <circle cx="24" cy="24" r="21" stroke="var(--hit)" pathLength="100"
+                strokeDasharray={`${100 * hits / (legs.length || 1)} 100`} />
+            </svg>
+          )}
+          <b>{hits}/{legs.length}</b> hit
+        </span>
+        <span className="ticket-track">
+          {legs.map((leg) => leg.status === "live" ? <LegRing key={leg.id} leg={leg} className="size-4" /> :
+            <span key={leg.id} data-leg={leg.status}><LegMark status={leg.status} className="size-4" /></span>
+          )}
+        </span>
       </span>
     </button>
   );
