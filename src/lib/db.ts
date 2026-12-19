@@ -600,3 +600,143 @@ export async function removeFromList(list: PlayerList, sport: Sport, athleteIds:
   const { error } = await db().from(list).delete().eq("sport", sport).in("athlete_id", athleteIds);
   if (error) throw new Error(error.message);
 }
+
+export type NflGameFactRow = {
+  event_id: string;
+  week: number;
+  home_abbr: string;
+  away_abbr: string;
+  first_td_team: string | null;
+  first_td_athlete_id: string | null;
+  first_td_player_name: string | null;
+  first_td_position: string | null;
+};
+
+export type NflPlayerGameRow = {
+  event_id: string;
+  week: number;
+  athlete_id: string;
+  player_name: string;
+  team_abbr: string;
+  opponent_abbr: string;
+  position: DefensePosition;
+  pass_yds: number;
+  pass_td: number;
+  rush_att: number;
+  rush_yds: number;
+  rush_td: number;
+  targets: number;
+  receptions: number;
+  rec_yds: number;
+  rec_td: number;
+};
+
+export type NbaGameRow = {
+  event_id: string;
+  game_date: string;
+  home_abbr: string;
+  away_abbr: string;
+  home_score: number;
+  away_score: number;
+};
+
+export type NbaPlayerGameRow = {
+  event_id: string;
+  game_date: string;
+  athlete_id: string;
+  player_name: string;
+  team_abbr: string;
+  opponent_abbr: string;
+  minutes: number;
+  pts: number;
+  reb: number;
+  ast: number;
+  threes: number;
+  stl: number;
+  blk: number;
+  tov: number;
+};
+
+const STATS_PAGE = 1000;
+
+export async function listNflGameFacts(): Promise<NflGameFactRow[]> {
+  const { data, error } = await db()
+    .from("nfl_game_facts")
+    .select("event_id, week, home_abbr, away_abbr, first_td_team, first_td_athlete_id, first_td_player_name, first_td_position")
+    .order("week", { ascending: true });
+  if (error) throw new Error(error.message);
+  return data ?? [];
+}
+
+export async function listNflPlayerGames(): Promise<NflPlayerGameRow[]> {
+  const rows: NflPlayerGameRow[] = [];
+  for (let from = 0; ; from += STATS_PAGE) {
+    const { data, error } = await db()
+      .from("nfl_player_games")
+      .select("event_id, week, athlete_id, player_name, team_abbr, opponent_abbr, position, pass_yds, pass_td, rush_att, rush_yds, rush_td, targets, receptions, rec_yds, rec_td")
+      .order("week", { ascending: true })
+      .order("event_id", { ascending: true })
+      .order("athlete_id", { ascending: true })
+      .range(from, from + STATS_PAGE - 1);
+    if (error) throw new Error(error.message);
+    rows.push(...((data ?? []) as NflPlayerGameRow[]));
+    if (!data || data.length < STATS_PAGE) return rows;
+  }
+}
+
+export async function saveNflGameCache(facts: NflGameFactRow[], players: NflPlayerGameRow[]): Promise<void> {
+  if (facts.length === 0) return;
+  const { error } = await db().from("nfl_game_facts").upsert(facts, { onConflict: "event_id" });
+  if (error) throw new Error(error.message);
+  for (let i = 0; i < players.length; i += 500) {
+    const { error: pErr } = await db()
+      .from("nfl_player_games")
+      .upsert(players.slice(i, i + 500), { onConflict: "event_id,athlete_id" });
+    if (pErr) throw new Error(pErr.message);
+  }
+}
+
+export async function listNbaGames(sinceDate: string): Promise<NbaGameRow[]> {
+  const rows: NbaGameRow[] = [];
+  for (let from = 0; ; from += STATS_PAGE) {
+    const { data, error } = await db()
+      .from("nba_games")
+      .select("event_id, game_date, home_abbr, away_abbr, home_score, away_score")
+      .gte("game_date", sinceDate)
+      .order("game_date", { ascending: true })
+      .order("event_id", { ascending: true })
+      .range(from, from + STATS_PAGE - 1);
+    if (error) throw new Error(error.message);
+    rows.push(...(data ?? []));
+    if (!data || data.length < STATS_PAGE) return rows;
+  }
+}
+
+export async function listNbaPlayerGames(sinceDate: string): Promise<NbaPlayerGameRow[]> {
+  const rows: NbaPlayerGameRow[] = [];
+  for (let from = 0; ; from += STATS_PAGE) {
+    const { data, error } = await db()
+      .from("nba_player_games")
+      .select("event_id, game_date, athlete_id, player_name, team_abbr, opponent_abbr, minutes, pts, reb, ast, threes, stl, blk, tov")
+      .gte("game_date", sinceDate)
+      .order("game_date", { ascending: true })
+      .order("event_id", { ascending: true })
+      .order("athlete_id", { ascending: true })
+      .range(from, from + STATS_PAGE - 1);
+    if (error) throw new Error(error.message);
+    rows.push(...(data ?? []));
+    if (!data || data.length < STATS_PAGE) return rows;
+  }
+}
+
+export async function saveNbaGameCache(games: NbaGameRow[], players: NbaPlayerGameRow[]): Promise<void> {
+  if (games.length === 0) return;
+  const { error } = await db().from("nba_games").upsert(games, { onConflict: "event_id" });
+  if (error) throw new Error(error.message);
+  for (let i = 0; i < players.length; i += 500) {
+    const { error: pErr } = await db()
+      .from("nba_player_games")
+      .upsert(players.slice(i, i + 500), { onConflict: "event_id,athlete_id" });
+    if (pErr) throw new Error(pErr.message);
+  }
+}

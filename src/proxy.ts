@@ -8,8 +8,8 @@ import { NextResponse, type NextRequest } from "next/server";
 
 const READ_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 
-// POSTs that only refetch scores from ESPN instead of serving the cache: viewing, not editing.
-const PUBLIC_POSTS = new Set(["/api/scores", "/api/stats"]);
+// POSTs that only refetch scores/stats from ESPN instead of serving the cache: viewing, not editing.
+const PUBLIC_POSTS = new Set(["/api/scores", "/api/stats", "/api/stats/nfl", "/api/stats/nba"]);
 
 const challenge = () =>
   new NextResponse("Password required.", { status: 401, headers: { "WWW-Authenticate": 'Basic realm="ptx", charset="UTF-8"' } });

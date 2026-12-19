@@ -43,7 +43,7 @@ export type PlayerSummary = {
 
 export type GameStats = {
   game: Game;
-  players: Record<string, { name: string; team: string; line: PlayerLine }>;
+  players: Record<string, { name: string; team: string; line: PlayerLine; minutes?: number }>;
   /** Each NFL team's defense and special teams, by abbreviation. Empty for the NBA. */
   defenses: Record<string, DefenseLine>;
 };
@@ -170,9 +170,10 @@ export function forgetScoreboards(week?: number) {
 export async function getScoreboard(
   sport: Sport,
   when: { week?: number; date?: string } = {},
+  ttl?: number,
 ): Promise<{ season: number | null; week: number | null; date: string | null; games: Game[] }> {
   const date = when.date?.replaceAll("-", "");
-  const data = await scoreboardData(sport, { week: when.week, date });
+  const data = await scoreboardData(sport, { week: when.week, date }, ttl);
   const weekNumber: number | null = sport === "nfl" ? (data.week?.number ?? when.week ?? 0) : null;
   const games: Game[] = (data.events ?? []).map((event: any) => toGame(event.competitions[0], weekNumber));
   return { season: data.season?.year ?? null, week: weekNumber, date: data.day?.date ?? when.date ?? null, games };
@@ -337,7 +338,13 @@ export async function getGameStats(eventId: string, sport: Sport, ttl = 15 * SEC
             team: team.team.abbreviation,
             line: { ...EMPTY_LINE },
           };
-          keys.forEach((key, i) => fields[key]?.(players[id].line, String(row.stats[i] ?? "")));
+          keys.forEach((key, i) => {
+            const raw = String(row.stats[i] ?? "");
+            if (sport === "nba" && key === "minutes" && !row.didNotPlay) {
+              players[id].minutes = Math.round(num(raw));
+            }
+            fields[key]?.(players[id].line, raw);
+          });
         }
       }
     }
@@ -625,6 +632,32 @@ export async function getAthletePosition(athleteId: string): Promise<string | nu
   if (!/^\d+$/.test(athleteId)) return null;
   const data = await cached(`athlete:nfl:${athleteId}`, 24 * 60 * MINUTE, () => getJson(`${CORE}/athletes/${athleteId}`));
   return data.position?.abbreviation ?? null;
+}
+
+export type LeagueInjury = { status: string; injury: string | null };
+
+/**
+ * Every tracked player currently on a league's injury report, keyed by `TEAM:lowercase name`
+ * (and also by `lowercase name` for quick lookup). Reuses the same cached league injury payload.
+ */
+export async function getAllInjuries(sport: Sport): Promise<Map<string, LeagueInjury>> {
+  const [data, teams] = await Promise.all([
+    cached(`injuries:${sport}`, 10 * MINUTE, () => getJson(`${site(sport)}/injuries`)),
+    getTeams(sport),
+  ]);
+  const abbrById = new Map(teams.map((t) => [t.id, t.abbr]));
+  const map = new Map<string, LeagueInjury>();
+  for (const entry of data.injuries ?? []) {
+    const abbr = abbrById.get(String(entry.id));
+    for (const item of entry.injuries ?? []) {
+      const name = String(item.athlete?.displayName ?? "").toLowerCase();
+      if (!name) continue;
+      const info: LeagueInjury = { status: String(item.status ?? ""), injury: item.details?.type ?? null };
+      if (abbr) map.set(`${abbr}:${name}`, info);
+      map.set(name, info);
+    }
+  }
+  return map;
 }
 
 export async function getInjuries(team: string, sport: Sport) {
