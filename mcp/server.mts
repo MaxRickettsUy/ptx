@@ -121,11 +121,12 @@ const sourcesInput = z
 
 // What a leg's market has to satisfy beyond its schema: shared by save_parlay and update_leg.
 function marketProblem(leg: { sport: Sport; stat: StatKey; period: PeriodKey; line: number; player_name: string }): string | null {
-  if (STATS[leg.stat].sport !== leg.sport) return `${leg.player_name}: ${leg.stat} is not tracked for the ${leg.sport.toUpperCase()}.`;
+  const def = STATS[leg.stat];
+  if (def.sport !== leg.sport) return `${leg.player_name}: ${leg.stat} is not tracked for the ${leg.sport.toUpperCase()}.`;
   // Quarter lines are rebuilt from NFL play-by-play only, so an NBA leg couldn't be graded.
   if (leg.sport === "nba" && leg.period !== "game") return `${leg.player_name}: NBA legs can only cover the full game.`;
-  if ("firstTouchdown" in STATS[leg.stat] && (leg.period !== "game" || leg.line !== 0.5)) {
-    return `${leg.player_name}: first_touchdown is a full-game yes/no market; save it with line 0.5 (over = scores the first TD).`;
+  if ("betLabels" in def && (leg.period !== "game" || leg.line !== 0.5)) {
+    return `${leg.player_name}: ${leg.stat} is a full-game yes/no market; save it with line 0.5 (over = ${def.betLabels.over.toLowerCase()}).`;
   }
   return null;
 }

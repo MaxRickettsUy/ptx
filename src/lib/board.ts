@@ -191,7 +191,7 @@ export async function getBoard(): Promise<Board> {
         position: leg.player_position,
         statShort: def?.short ?? leg.stat,
         statLabel: def?.label ?? leg.stat,
-        betLabel: def && "firstTouchdown" in def ? (leg.direction === "over" ? "First TD scorer" : "Not the first TD scorer") : null,
+        betLabel: def && "betLabels" in def ? def.betLabels[leg.direction] : null,
         direction: leg.direction,
         line,
         periodLabel: period === "game" ? null : PERIODS[period].label,

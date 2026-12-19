@@ -57,7 +57,7 @@ A leg covers the full game unless you set its `period`. Use `q1` to `q4` for a s
 
 NBA legs cover the full game only; the tracker can't follow NBA quarters or halves yet, so say so if the user wants a first-quarter or first-half prop.
 
-For NBA slips, propose only `points`, `rebounds`, `assists` and `threes_made` (made three-pointers): those are the markets the user plays. Don't suggest steals, blocks, turnovers or the combos (`pts_reb_ast`, `pts_reb`, `pts_ast`, `reb_ast`, `steals_blocks`). If the user asks for one of those by name, it can still be tracked, so add it. Overtime counts, as books settle it. An NBA player who sits shows 0, which loses an over, so check the injury report close to tip-off.
+For NBA slips, propose only `points`, `rebounds`, `assists` and `threes_made` (made three-pointers): those are the markets the user plays. Don't suggest steals, blocks, turnovers, the combos (`pts_reb_ast`, `pts_reb`, `pts_ast`, `reb_ast`, `steals_blocks`), or `double_double` / `triple_double`. If the user asks for one of those by name, it can still be tracked, so add it (`double_double` and `triple_double` are full-game yes/no markets saved with line 0.5, over = records one). Overtime counts, as books settle it. An NBA player who sits shows 0, which loses an over, so check the injury report close to tip-off.
 
 ## Saving
 

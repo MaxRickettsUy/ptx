@@ -81,7 +81,12 @@ type StatDef = {
   value: (line: PlayerLine) => number;
   /** A yes/no market settled from the scoring plays rather than the box score. */
   firstTouchdown?: true;
+  /** Human wording for yes/no markets (saved as over/under 0.5), shown instead of "Over 0.5 ...". */
+  betLabels?: { over: string; under: string };
 };
+
+/** How many of the five positive NBA counting stats (pts, reb, ast, stl, blk) are in double figures. */
+const doubleDigits = (line: PlayerLine) => [line.pts, line.reb, line.ast, line.stl, line.blk].filter((v) => v >= 10).length;
 
 export const STATS = {
   passing_yards: { sport: "nfl", label: "Passing yards", short: "PASS YDS", monotonic: false, value: (l) => l.passYds },
@@ -99,7 +104,15 @@ export const STATS = {
   touchdowns: { sport: "nfl", label: "Rush + rec TDs", short: "TD", monotonic: true, value: (l) => l.rushTd + l.recTd },
   // 1 if the player scored the game's first touchdown, else 0; board.ts fills it in from the
   // scoring plays, so `value` is never read. Full game only.
-  first_touchdown: { sport: "nfl", label: "First TD scorer", short: "1ST TD", monotonic: true, value: () => 0, firstTouchdown: true },
+  first_touchdown: {
+    sport: "nfl",
+    label: "First TD scorer",
+    short: "1ST TD",
+    monotonic: true,
+    value: () => 0,
+    firstTouchdown: true,
+    betLabels: { over: "First TD scorer", under: "Not the first TD scorer" },
+  },
   field_goals_made: { sport: "nfl", label: "Field goals made", short: "FG", monotonic: true, value: (l) => l.fgMade },
   kicking_points: { sport: "nfl", label: "Kicking points", short: "KICK PTS", monotonic: true, value: (l) => l.kickPts },
   // Basketball counting stats only go up, so an over can cash the moment it's crossed.
@@ -115,6 +128,22 @@ export const STATS = {
   pts_ast: { sport: "nba", label: "Pts + ast", short: "P+A", monotonic: true, value: (l) => l.pts + l.ast },
   reb_ast: { sport: "nba", label: "Reb + ast", short: "R+A", monotonic: true, value: (l) => l.reb + l.ast },
   steals_blocks: { sport: "nba", label: "Steals + blocks", short: "STL+BLK", monotonic: true, value: (l) => l.stl + l.blk },
+  double_double: {
+    sport: "nba",
+    label: "Double-double",
+    short: "DBL-DBL",
+    monotonic: true,
+    value: (l) => (doubleDigits(l) >= 2 ? 1 : 0),
+    betLabels: { over: "Double-double", under: "No double-double" },
+  },
+  triple_double: {
+    sport: "nba",
+    label: "Triple-double",
+    short: "TPL-DBL",
+    monotonic: true,
+    value: (l) => (doubleDigits(l) >= 3 ? 1 : 0),
+    betLabels: { over: "Triple-double", under: "No triple-double" },
+  },
 } as const satisfies Record<string, StatDef>;
 
 export type StatKey = keyof typeof STATS;
