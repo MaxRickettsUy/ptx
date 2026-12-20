@@ -144,7 +144,7 @@ export function Stats() {
   }
 
   const tabBar = (
-    <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className="flex flex-wrap items-center justify-between gap-2">
       <div role="tablist" aria-label="Stats sections" className="flex flex-wrap items-center gap-1.5">
         {TABS.map((t) => (
           <button
@@ -154,10 +154,10 @@ export function Stats() {
             aria-selected={tab === t.key}
             onClick={() => setTab(t.key)}
             className={cn(
-              "cursor-pointer rounded-full px-4 py-1.5 type-caption transition-colors",
+              "cursor-pointer rounded-full px-3 py-1.5 type-fine font-semibold transition-colors sm:px-4 sm:type-caption",
               tab === t.key
-                ? "bg-primary font-semibold text-primary-foreground"
-                : "bg-card/80 text-muted-foreground hover:text-foreground border",
+                ? "bg-primary text-primary-foreground"
+                : "border bg-card/80 text-muted-foreground hover:text-foreground",
             )}
           >
             {t.label}
@@ -171,10 +171,11 @@ export function Stats() {
         type="button"
         onClick={handleRefresh}
         disabled={activeLoading}
-        className="inline-flex cursor-pointer items-center gap-2 rounded-full border bg-card px-3.5 py-1.5 type-caption text-muted-foreground transition-colors hover:text-foreground disabled:opacity-50"
+        aria-label="Refresh stats"
+        className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border bg-card px-3 py-1.5 type-fine text-muted-foreground transition-colors hover:text-foreground disabled:opacity-50"
       >
         <RefreshCw className={cn("size-3.5", activeLoading && "animate-spin")} />
-        <span>{activeLoading ? "Refreshing…" : "Refresh"}</span>
+        <span className="hidden sm:inline">{activeLoading ? "Refreshing…" : "Refresh"}</span>
       </button>
     </div>
   );
@@ -231,9 +232,15 @@ export function Stats() {
           </SportsBanner>
         )}
 
-        <section className={classic ? "flex-1 px-5 pt-16 pb-20 md:pt-8 xl:pt-2" : "min-h-0 flex-1 overflow-y-auto"}>
-          <div className={classic ? "mx-auto w-full max-w-[1320px]" : "mx-auto w-full max-w-[1550px] space-y-6 pb-16"}>
-            {classic ? (
+        {!classic && (
+          <div className="mx-auto w-full max-w-[1550px] shrink-0">
+            {tabBar}
+          </div>
+        )}
+
+        <section className={classic ? "flex-1 px-5 pt-16 pb-20 md:pt-8 xl:pt-2" : "min-h-0 flex-1 overflow-y-auto px-1 -mx-1"}>
+          <div className={classic ? "mx-auto w-full max-w-[1320px] space-y-6" : "mx-auto w-full max-w-[1550px] space-y-6 pt-1 pb-12"}>
+            {classic && (
               <PageHeader>
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="flex items-center gap-3">
@@ -243,8 +250,6 @@ export function Stats() {
                 </div>
                 <div className="mt-4">{tabBar}</div>
               </PageHeader>
-            ) : (
-              <div>{tabBar}</div>
             )}
 
             {activeError && (

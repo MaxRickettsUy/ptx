@@ -121,8 +121,8 @@ export function Watchlist() {
           </SportsBanner>
         )}
 
-        <section className={classic ? "px-5 pt-16 pb-20 md:pt-8 xl:pt-2" : "min-h-0 flex-1 overflow-y-auto"}>
-          <div className={classic ? "mx-auto w-full max-w-[1320px]" : "mx-auto w-full max-w-[1550px] space-y-10 pb-16"}>
+        <section className={classic ? "px-5 pt-16 pb-20 md:pt-8 xl:pt-2" : "min-h-0 flex-1 overflow-y-auto px-1 -mx-1"}>
+          <div className={classic ? "mx-auto w-full max-w-[1320px] space-y-10" : "mx-auto w-full max-w-[1550px] space-y-8 pt-1 pb-12"}>
             {classic && (
               <PageHeader>
                 <div className="flex items-center gap-3">
@@ -179,7 +179,7 @@ export function Watchlist() {
                 </div>
 
                 {targets.length === 0 ? (
-                  <p className="mt-4 rounded-xl border bg-card px-5 py-8 text-center type-caption text-muted-foreground">
+                  <p className="mt-3 rounded-xl border border-dashed bg-card/60 px-4 py-3 type-caption text-muted-foreground">
                     No pinned targets yet. Click <span className="font-medium text-foreground">Pin</span> on any player, 3-TD team, or 2+2 shootout game in{" "}
                     <span className="font-medium text-foreground">Stats</span> to queue ideas for game day.
                   </p>

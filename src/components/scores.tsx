@@ -214,12 +214,12 @@ export function Scores() {
 
   const [panelOpen, setPanelOpen] = useStoredFlag("parlay-board:side-panel-open", true);
 
-  const nflData = data?.sport === "nfl" ? data : null;
-  const nbaData = data?.sport === "nba" ? data : null;
+  const matchedData = data && data.sport === sport ? data : null;
+  const nflData = matchedData?.sport === "nfl" ? matchedData : null;
+  const nbaData = matchedData?.sport === "nba" ? matchedData : null;
 
   const isStale =
-    !data ||
-    data.sport !== sport ||
+    !matchedData ||
     (sport === "nfl" && requestedWeek !== null && nflData && String(nflData.week) !== requestedWeek) ||
     (sport === "nba" && requestedDate !== null && nbaData && nbaData.date !== requestedDate);
 
@@ -238,11 +238,11 @@ export function Scores() {
     return text ? `/scores?${text}` : "/scores";
   };
 
-  const exposure = data?.exposure ?? {};
-  const myGameCount = data ? data.games.filter((g) => Boolean(exposure[g.id])).length : 0;
-  const rawGames = data ? sortGames(data.games, sort) : [];
+  const exposure = matchedData?.exposure ?? {};
+  const myGameCount = matchedData ? matchedData.games.filter((g) => Boolean(exposure[g.id])).length : 0;
+  const rawGames = matchedData ? sortGames(matchedData.games, sort) : [];
   const visibleGames = onlyMyGames && myGameCount > 0 ? rawGames.filter((g) => Boolean(exposure[g.id])) : rawGames;
-  const selectedGame = data?.games.find((g) => g.id === selectedGameId) ?? null;
+  const selectedGame = matchedData?.games.find((g) => g.id === selectedGameId) ?? null;
 
   // Week O/U summary for the NFL banner
   const finalWithLines = (nflData?.games ?? []).filter((g) => g.state === "post" && g.overUnder !== null);
@@ -302,15 +302,15 @@ export function Scores() {
             football={sport === "nfl"}
             navigation={navSteps}
           >
-            {data && (
+            {matchedData && (
               <dl className="day-totals">
                 <div>
                   <dt>Games</dt>
-                  <dd>{data.games.length}</dd>
+                  <dd>{matchedData.games.length}</dd>
                 </div>
                 <div>
                   <dt>Live</dt>
-                  <dd>{data.games.filter((g) => g.state === "in").length}</dd>
+                  <dd>{matchedData.games.filter((g) => g.state === "in").length}</dd>
                 </div>
                 {sport === "nfl" && finalWithLines.length > 0 ? (
                   <div>
@@ -323,7 +323,7 @@ export function Scores() {
                 ) : (
                   <div>
                     <dt>Final</dt>
-                    <dd>{data.games.filter((g) => g.state === "post").length}</dd>
+                    <dd>{matchedData.games.filter((g) => g.state === "post").length}</dd>
                   </div>
                 )}
               </dl>
@@ -334,7 +334,7 @@ export function Scores() {
         <div className="scores-layout">
           {/* Top toolbar: Sport toggle + NFL section tabs + Refresh */}
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex items-center gap-2">
               <div role="group" aria-label="Sport" className="inline-flex rounded-full border bg-card p-0.5 type-fine font-semibold">
                 <Link
                   href={href({ sport: "nfl", week: null })}
@@ -355,62 +355,72 @@ export function Scores() {
                   NBA
                 </Link>
               </div>
-
-              {sport === "nfl" && (
-                <div role="tablist" aria-label="Scores sections" className="inline-flex flex-wrap items-center gap-1 type-fine font-semibold">
-                  {(
-                    [
-                      ["games", "Games", nflData?.games.length ?? 0],
-                      ["picks", "Picks", predictionsCount + totalPicksCount],
-                      ["touchdowns", "Touchdowns", tdCount],
-                    ] as const
-                  ).map(([key, label, count]) => (
-                    <button
-                      key={key}
-                      type="button"
-                      role="tab"
-                      aria-selected={tab === key}
-                      onClick={() => setTab(key)}
-                      className={cn(
-                        "cursor-pointer rounded-full border px-3 py-1 transition-colors",
-                        tab === key
-                          ? "border-primary/40 bg-secondary text-foreground"
-                          : "border-transparent text-muted-foreground hover:text-foreground",
-                      )}
-                    >
-                      {label}
-                      {count > 0 && <span className="ml-1.5 tabular-nums opacity-70">{count}</span>}
-                    </button>
-                  ))}
-                </div>
-              )}
+              <button
+                type="button"
+                onClick={() => void loadScores(sport, requestedWeek, requestedDate, true)}
+                disabled={loading}
+                aria-label="Refresh scores"
+                title="Refresh scores from ESPN"
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border bg-card px-2.5 py-1 type-fine text-muted-foreground transition-colors hover:text-foreground disabled:opacity-50 sm:hidden"
+              >
+                <RefreshCw className={cn("size-3.5", loading && "animate-spin")} />
+              </button>
             </div>
+
+            {sport === "nfl" && (
+              <div role="tablist" aria-label="Scores sections" className="inline-flex flex-wrap items-center gap-1 type-fine font-semibold sm:mr-auto">
+                {(
+                  [
+                    ["games", "Games", nflData?.games.length ?? 0],
+                    ["picks", "Picks", predictionsCount + totalPicksCount],
+                    ["touchdowns", "Touchdowns", tdCount],
+                  ] as const
+                ).map(([key, label, count]) => (
+                  <button
+                    key={key}
+                    type="button"
+                    role="tab"
+                    aria-selected={tab === key}
+                    onClick={() => setTab(key)}
+                    className={cn(
+                      "cursor-pointer rounded-full border px-2.5 py-1 transition-colors sm:px-3",
+                      tab === key
+                        ? "border-primary/40 bg-secondary text-foreground"
+                        : "border-transparent text-muted-foreground hover:text-foreground",
+                    )}
+                  >
+                    {label}
+                    {count > 0 && <span className="ml-1.5 tabular-nums opacity-70">{count}</span>}
+                  </button>
+                ))}
+              </div>
+            )}
 
             <button
               type="button"
               onClick={() => void loadScores(sport, requestedWeek, requestedDate, true)}
               disabled={loading}
               title="Refresh scores from ESPN"
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border bg-card px-3 py-1 type-fine text-muted-foreground transition-colors hover:text-foreground disabled:opacity-50"
+              className="hidden cursor-pointer items-center gap-1.5 rounded-full border bg-card px-3 py-1 type-fine text-muted-foreground transition-colors hover:text-foreground disabled:opacity-50 sm:inline-flex"
             >
               <RefreshCw className={cn("size-3.5", loading && "animate-spin")} />
               <span>Refresh</span>
             </button>
           </div>
 
-          <div className={cn("scores-body transition-opacity", isStale && data && "opacity-60")} ref={scoreBody}>
+          <div className={cn("scores-body transition-opacity", isStale && matchedData && "opacity-60")} ref={scoreBody}>
             {error && (
               <p className="mb-4 max-w-xl rounded-xl border border-destructive/30 bg-card px-6 py-4 type-caption text-destructive">
-                {data ? error : `Couldn't load scores: ${error}`}
+                {matchedData ? error : `Couldn't load scores: ${error}`}
               </p>
             )}
 
-            {!data && !error && <p className="py-32 text-center type-caption text-muted-foreground">Loading scores…</p>}
+            {!matchedData && !error && <p className="py-32 text-center type-caption text-muted-foreground">Loading scores…</p>}
 
             {/* GAMES TAB (or NBA always) */}
-            {data && (sport === "nba" || tab === "games") && (
+            {matchedData && (sport === "nba" || tab === "games") && (
               <>
-                {data.games.length > 0 && (
+                {matchedData.games.length > 0 && (
                   <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
                     <SortBar
                       sort={sort}
@@ -537,7 +547,7 @@ export function Scores() {
 
         {/* Game Detail Sheet */}
         <Sheet open={selectedGame !== null} onOpenChange={(open) => !open && setSelectedGameId(null)}>
-          <SheetContent className="w-full overflow-y-auto sm:max-w-lg">
+          <SheetContent className="w-full overflow-y-auto p-6 sm:max-w-lg">
             {selectedGame && (
               <GameDetailSheet
                 sport={sport}
@@ -1147,7 +1157,7 @@ const PICK_MARK: Record<TotalPick["status"], { Icon: typeof Circle; label: strin
   push: { Icon: Circle, label: "Push", className: "text-muted-foreground" },
 };
 
-function TotalPickLine({ pick }: { pick: TotalPick }) {
+function TotalPickLine({ pick, onInspect }: { pick: TotalPick; onInspect?: () => void }) {
   const mark = PICK_MARK[pick.status];
   return (
     <div className="score-extra" title={pick.note ?? undefined}>
@@ -1161,6 +1171,15 @@ function TotalPickLine({ pick }: { pick: TotalPick }) {
         <span className="text-muted-foreground tabular-nums"> · {Math.round(pick.probability * 100)}%</span>
       </span>
       <span className="ml-auto flex shrink-0 items-center gap-2">
+        {onInspect && (
+          <button
+            type="button"
+            onClick={onInspect}
+            className="cursor-pointer text-muted-foreground underline-offset-2 transition-colors hover:text-foreground hover:underline"
+          >
+            Details
+          </button>
+        )}
         <FlipToggle label="Why" />
         <span className={cn("flex items-center gap-1", mark.className)}>
           {pick.status === "push" && "Push"}
@@ -1319,50 +1338,68 @@ function GameCard({
 
       <Matchup game={game} sport={sport} />
 
-      {/* Meta strip: parlay exposure, distinct TD scorers (NFL), and game details trigger */}
-      <div className="score-extra flex-wrap justify-between">
-        <div className="flex flex-wrap items-center gap-1.5">
-          {exposure && (
-            <button
-              type="button"
-              onClick={onInspect}
-              className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-primary/40 bg-primary/10 px-1.5 py-0.5 font-semibold text-primary"
-            >
-              <Ticket className="size-3" />
-              <span>
-                {exposure.totalLegs} {exposure.totalLegs === 1 ? "leg" : "legs"}
-              </span>
-              {(exposure.hits > 0 || exposure.losses > 0) && (
-                <span className="text-muted-foreground">
-                  ({exposure.hits}✓{exposure.losses > 0 ? ` ${exposure.losses}✗` : ""})
+      {/* Meta strip: only rendered when there is exposure or distinct TD scorers; Details sits cleanly in the header or strip */}
+      {(exposure || (sport === "nfl" && started && distinct)) ? (
+        <div className="score-extra flex-wrap justify-between">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {exposure && (
+              <button
+                type="button"
+                onClick={onInspect}
+                className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-primary/40 bg-primary/10 px-1.5 py-0.5 font-semibold text-primary"
+              >
+                <Ticket className="size-3" />
+                <span>
+                  {exposure.totalLegs} {exposure.totalLegs === 1 ? "leg" : "legs"}
                 </span>
-              )}
-            </button>
-          )}
-          {sport === "nfl" && started && distinct && (
-            <span
-              title="Distinct rushing/receiving TD scorers per team"
-              className={cn(
-                "rounded-md border px-1.5 py-0.5 tabular-nums",
-                has3Stack || has2x2 ? "border-hit/40 bg-hit/10 font-semibold text-hit" : "border-border text-muted-foreground",
-              )}
-            >
-              TDs {game.away.abbr} {awayDistinct} · {game.home.abbr} {homeDistinct}
-              {has2x2 ? " (2+2)" : has3Stack ? " (3+)" : ""}
-            </span>
-          )}
+                {(exposure.hits > 0 || exposure.losses > 0) && (
+                  <span className="text-muted-foreground">
+                    ({exposure.hits}✓{exposure.losses > 0 ? ` ${exposure.losses}✗` : ""})
+                  </span>
+                )}
+              </button>
+            )}
+            {sport === "nfl" && started && distinct && (
+              <span
+                title="Distinct rushing/receiving TD scorers per team"
+                className={cn(
+                  "rounded-md border px-1.5 py-0.5 tabular-nums",
+                  has3Stack || has2x2 ? "border-hit/40 bg-hit/10 font-semibold text-hit" : "border-border text-muted-foreground",
+                )}
+              >
+                TDs {game.away.abbr} {awayDistinct} · {game.home.abbr} {homeDistinct}
+                {has2x2 ? " (2+2)" : has3Stack ? " (3+)" : ""}
+              </span>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={onInspect}
+            className="ml-auto cursor-pointer text-muted-foreground underline-offset-2 transition-colors hover:text-foreground hover:underline"
+          >
+            Details
+          </button>
         </div>
-        <button
-          type="button"
-          onClick={onInspect}
-          className="ml-auto cursor-pointer text-muted-foreground underline-offset-2 transition-colors hover:text-foreground hover:underline"
-        >
-          Details
-        </button>
-      </div>
+      ) : null}
 
       {sport === "nfl" && <FirstTdLine game={game} scorer={firstTd} />}
-      {sport === "nfl" && pick && <TotalPickLine pick={pick} />}
+      {sport === "nfl" && pick && (
+        <TotalPickLine
+          pick={pick}
+          onInspect={!(exposure || (sport === "nfl" && started && distinct)) ? onInspect : undefined}
+        />
+      )}
+      {!(exposure || (sport === "nfl" && started && distinct)) && !(sport === "nfl" && pick) && (
+        <div className="score-extra justify-end">
+          <button
+            type="button"
+            onClick={onInspect}
+            className="cursor-pointer text-muted-foreground underline-offset-2 transition-colors hover:text-foreground hover:underline"
+          >
+            Details
+          </button>
+        </div>
+      )}
     </article>
   );
 
@@ -1395,9 +1432,9 @@ function GameDetailSheet({
   const espnGameUrl = `https://www.espn.com/${sport}/game/_/gameId/${encodeURIComponent(game.id)}`;
 
   return (
-    <div className="space-y-6 p-1">
-      <SheetHeader>
-        <SheetTitle className="flex items-center justify-between gap-2 pr-6">
+    <div className="space-y-6 pb-8">
+      <SheetHeader className="p-0 pr-8">
+        <SheetTitle className="flex flex-wrap items-baseline justify-between gap-2">
           <span>{game.label}</span>
           <span className="type-caption font-normal text-muted-foreground">{game.detail}</span>
         </SheetTitle>

@@ -41,7 +41,8 @@ function rankTone(rank: number | null, total = 30) {
 
 function injuryBadge(status: string | undefined) {
   if (!status) return null;
-  const s = status.toLowerCase();
+  const s = status.trim().toLowerCase();
+  if (!s || s === "active" || s === "healthy") return null;
   const severe = s.includes("out") || s.includes("doubt");
   return (
     <Badge
@@ -481,25 +482,25 @@ function DdTdRow({
       </td>
       {mode === "td" ? (
         <>
-          <td className="px-3 py-2.5 text-right font-semibold">
+          <td className="px-3 py-2.5 text-right font-semibold whitespace-nowrap">
             {p.tdCount}/{p.games} <span className="font-normal text-muted-foreground">({pct(p.tdRate)})</span>
           </td>
-          <td className={cn("px-3 py-2.5 text-right font-medium", p.nearTdCount >= 2 ? "text-hit" : "text-muted-foreground")}>
+          <td className={cn("px-3 py-2.5 text-right font-medium whitespace-nowrap", p.nearTdCount >= 2 ? "text-hit" : "text-muted-foreground")}>
             {p.nearTdCount}
           </td>
-          <td className="px-3 py-2.5 text-right text-muted-foreground">
+          <td className="px-3 py-2.5 text-right text-muted-foreground whitespace-nowrap">
             {p.ddCount}/{p.games}
           </td>
         </>
       ) : (
         <>
-          <td className="px-3 py-2.5 text-right font-semibold">
+          <td className="px-3 py-2.5 text-right font-semibold whitespace-nowrap">
             {pct(p.ddRate)} <span className="font-normal text-muted-foreground">({p.ddCount}/{p.games})</span>
           </td>
-          <td className="px-3 py-2.5 text-right">
+          <td className="px-3 py-2.5 text-right whitespace-nowrap">
             {p.l10DdCount}/{p.l10Games}
           </td>
-          <td className={cn("px-3 py-2.5 text-right font-medium", p.ddStreak >= 3 ? "text-hit" : "text-muted-foreground")}>
+          <td className={cn("px-3 py-2.5 text-right font-medium whitespace-nowrap", p.ddStreak >= 3 ? "text-hit" : "text-muted-foreground")}>
             {p.ddStreak > 0 ? `${p.ddStreak} straight` : "–"}
           </td>
         </>

@@ -37,7 +37,8 @@ function rankTone(rank: number | null, total = 32) {
 
 function injuryBadge(status: string | undefined) {
   if (!status) return null;
-  const s = status.toLowerCase();
+  const s = status.trim().toLowerCase();
+  if (!s || s === "active" || s === "healthy") return null;
   const severe = s.includes("out") || s.includes("doubt") || s.includes("ir");
   return (
     <Badge
@@ -112,7 +113,11 @@ export function NflStatsView({ data }: { data: NflAnglesViewData }) {
                 "Fast-starting teams that score the game's first TD most often and players who already have multiple first-TD cashes."}
             </p>
           </div>
-          <div role="group" aria-label="TD angle" className="flex flex-wrap items-center gap-1 rounded-full border bg-card p-1 type-caption">
+          <div
+            role="group"
+            aria-label="TD angle"
+            className="flex flex-wrap items-center gap-1 rounded-2xl border bg-card p-1 type-fine sm:rounded-full sm:type-caption"
+          >
             {(
               [
                 ["stack3", "3-Scorer Teams"],
@@ -128,7 +133,7 @@ export function NflStatsView({ data }: { data: NflAnglesViewData }) {
                 aria-pressed={tdMode === key}
                 onClick={() => setTdMode(key)}
                 className={cn(
-                  "cursor-pointer rounded-full px-3 py-1 transition-colors",
+                  "cursor-pointer rounded-full px-2.5 py-1 transition-colors sm:px-3",
                   tdMode === key ? "bg-secondary font-medium text-foreground" : "text-muted-foreground hover:text-foreground",
                 )}
               >
