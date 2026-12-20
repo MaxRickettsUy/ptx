@@ -1,6 +1,17 @@
 "use client";
 
-import { ChevronLeft, ChevronRight, Circle, CircleCheck, CircleX, ExternalLink, RotateCcw } from "lucide-react";
+import {
+  ChevronLeft,
+  ChevronRight,
+  Circle,
+  CircleCheck,
+  CircleX,
+  ExternalLink,
+  RefreshCw,
+  RotateCcw,
+  Search,
+  Ticket,
+} from "lucide-react";
 import Link from "next/link";
 import { SiClaude } from "react-icons/si";
 import { useSearchParams } from "next/navigation";
@@ -10,7 +21,9 @@ import { useDesign } from "./design";
 import { PanelHeader, SectionNav } from "@/components/section-nav";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
 import { PlayerLink } from "@/components/player-link";
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import {
   Sidebar,
   SidebarContent,
@@ -27,36 +40,56 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar";
 import { useStoredFlag } from "@/hooks/use-stored-flag";
-import type { ScoreGame, WeekScores } from "@/lib/espn";
-import type { FirstTdScorer, Prediction, TdScorer } from "@/lib/scorers";
+import type { DayScores, ScoreGame, WeekScores } from "@/lib/espn";
+import type { GameExposure } from "@/lib/exposure";
 import { impliedPoints } from "@/lib/odds";
+import type { FirstTdScorer, Prediction, TdScorer } from "@/lib/scorers";
+import type { Sport } from "@/lib/stats";
 import type { TotalPick } from "@/lib/totals";
 import { cn } from "@/lib/utils";
 
 const LIVE_POLL_MS = 15_000;
 const IDLE_POLL_MS = 60_000;
 
-// totalsProblem says why over/unders are missing, when they are.
-type ScoresData = WeekScores & {
+type NflScoresData = WeekScores & {
+  sport: "nfl";
   fetchedAt: string;
   totalsProblem?: string | null;
   tdScorers?: { scorers: TdScorer[]; problem: string | null };
+  distinctScorers?: Record<string, Record<string, number>>;
   predictions?: Prediction[];
-  /** Each started game's first touchdown by event id; null when there hasn't been one. */
   firstTd?: Record<string, FirstTdScorer | null>;
-  /** The model's over/under pick for each game that has one, by event id. */
   totalPicks?: Record<string, TotalPick>;
+  exposure?: Record<string, GameExposure>;
 };
 
-type Sort = "kickoff" | "most" | "fewest";
+type NbaScoresData = DayScores & {
+  sport: "nba";
+  fetchedAt: string;
+  exposure?: Record<string, GameExposure>;
+};
 
-const SORTS: Sort[] = ["kickoff", "most", "fewest"];
+type ScoresData = NflScoresData | NbaScoresData;
 
-// Sorting by points only means something once a game has some, so games yet to kick off
-// go to the bottom in kickoff order whichever way the points run.
+type Sort = "live" | "kickoff" | "most" | "fewest";
+type ScoresTab = "games" | "picks" | "touchdowns";
+
+const SORTS: Sort[] = ["live", "kickoff", "most", "fewest"];
+const SORT_LABELS: Record<Sort, string> = {
+  live: "Live first",
+  kickoff: "Kickoff",
+  most: "Most points",
+  fewest: "Fewest points",
+};
+
+const STATE_ORDER = { in: 0, pre: 1, post: 2 } as const;
+
 function sortGames(games: ScoreGame[], sort: Sort): ScoreGame[] {
   const kickoff = (a: ScoreGame, b: ScoreGame) => Date.parse(a.date) - Date.parse(b.date);
   if (sort === "kickoff") return [...games].sort(kickoff);
+  if (sort === "live") {
+    return [...games].sort((a, b) => STATE_ORDER[a.state] - STATE_ORDER[b.state] || kickoff(a, b));
+  }
   const sign = sort === "most" ? -1 : 1;
   return [...games].sort((a, b) => {
     const aPre = a.state === "pre";
@@ -67,37 +100,107 @@ function sortGames(games: ScoreGame[], sort: Sort): ScoreGame[] {
   });
 }
 
+function shiftDate(isoDate: string, deltaDays: number): string {
+  const d = new Date(`${isoDate}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + deltaDays);
+  return d.toISOString().slice(0, 10);
+}
+
+function formatDayHeading(isoDate: string): string {
+  return new Date(`${isoDate}T12:00:00`).toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" });
+}
+
+function formatSpreadLabel(game: ScoreGame): string | null {
+  if (game.spread === null) return null;
+  if (game.spread === 0) return "PK";
+  if (game.spread < 0) return `${game.home.abbr} ${game.spread}`;
+  return `${game.away.abbr} -${game.spread}`;
+}
+
 export function Scores() {
   const classic = useDesign() === "classic";
   const params = useSearchParams();
-  const requestedWeek = params.get("week");
-  const sort: Sort = SORTS.find((s) => s === params.get("sort")) ?? "most";
+  const sport: Sport = params.get("sport") === "nba" ? "nba" : "nfl";
+  const rawWeek = params.get("week") ?? "";
+  const rawDate = params.get("date") ?? "";
+  const requestedWeek = sport === "nfl" && rawWeek ? rawWeek : null;
+  const requestedDate = sport === "nba" && rawDate ? rawDate : null;
+  const sort: Sort = SORTS.find((s) => s === params.get("sort")) ?? "live";
   const scoreBody = useRef<HTMLDivElement>(null);
 
-  // A pinned sort can be used from the scorer list. Show the reordered games
-  // without remounting the cards or losing the current position filter.
-  useEffect(() => {
-    scoreBody.current?.scrollTo(0, 0);
-  }, [sort, requestedWeek]);
-
+  const [tab, setTab] = useState<ScoresTab>("games");
+  const [onlyMyGames, setOnlyMyGames] = useState(false);
+  const [selectedGameId, setSelectedGameId] = useState<string | null>(null);
   const [data, setData] = useState<ScoresData | null>(null);
+  const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const refresh = useCallback(async () => {
+  useEffect(() => {
+    scoreBody.current?.scrollTo(0, 0);
+  }, [sort, requestedWeek, requestedDate, sport, tab]);
+
+  const loadScores = useCallback(async (activeSport: Sport, weekParam: string | null, dateParam: string | null, force = false) => {
+    setLoading(true);
     try {
-      const query = requestedWeek ? `?week=${encodeURIComponent(requestedWeek)}` : "";
-      const res = await fetch(`/api/scores${query}`, { cache: "no-store" });
-      const body = await res.json();
-      if (!res.ok) throw new Error(body.error ?? `Request failed (${res.status})`);
-      setData(body);
+      if (activeSport === "nba") {
+        const query = dateParam ? `?sport=nba&date=${encodeURIComponent(dateParam)}` : "?sport=nba";
+        const res = await fetch(`/api/scores${query}`, {
+          method: force ? "POST" : "GET",
+          cache: "no-store",
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.error ?? `Request failed (${res.status})`);
+        setData(body);
+        setError(null);
+        return;
+      }
+
+      // Fast scoreboard paint first, then hydrate TD scorers/first-TDs/predictions in parallel.
+      const fastQuery = weekParam ? `?fast=1&week=${encodeURIComponent(weekParam)}` : "?fast=1";
+      const fastRes = await fetch(`/api/scores${fastQuery}`, {
+        method: force ? "POST" : "GET",
+        cache: "no-store",
+      });
+      const fastBody = (await fastRes.json()) as NflScoresData & { error?: string };
+      if (!fastRes.ok) throw new Error(fastBody.error ?? `Request failed (${fastRes.status})`);
+
+      setData((prev) => {
+        const sameWeek = prev && prev.sport === "nfl" && prev.week === fastBody.week;
+        return {
+          ...fastBody,
+          tdScorers: sameWeek ? prev.tdScorers : undefined,
+          distinctScorers: sameWeek ? prev.distinctScorers : undefined,
+          firstTd: sameWeek ? prev.firstTd : undefined,
+          predictions: sameWeek ? prev.predictions : undefined,
+        };
+      });
       setError(null);
+
+      const scorerWeek = weekParam || String(fastBody.week);
+      const scorerRes = await fetch(`/api/scores/scorers?week=${encodeURIComponent(scorerWeek)}`, { cache: "no-store" });
+      if (scorerRes.ok) {
+        const extra = await scorerRes.json();
+        setData((prev) => {
+          if (!prev || prev.sport !== "nfl" || prev.week !== extra.week) return prev;
+          return {
+            ...prev,
+            tdScorers: extra.tdScorers,
+            distinctScorers: extra.distinctScorers,
+            firstTd: extra.firstTd,
+            predictions: extra.predictions,
+          };
+        });
+      }
     } catch (e) {
       setError((e as Error).message);
+    } finally {
+      setLoading(false);
     }
-  }, [requestedWeek]);
+  }, []);
 
   const anyLive = data?.games.some((g) => g.state === "in") ?? false;
   useEffect(() => {
+    const refresh = () => void loadScores(sport, requestedWeek, requestedDate, false);
     const first = setTimeout(refresh, 0);
     const timer = setInterval(refresh, anyLive ? LIVE_POLL_MS : IDLE_POLL_MS);
     const onVisible = () => document.visibilityState === "visible" && refresh();
@@ -107,140 +210,451 @@ export function Scores() {
       clearInterval(timer);
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [refresh, anyLive]);
+  }, [loadScores, sport, requestedWeek, requestedDate, anyLive]);
 
-  // Shares the board's setting, so the panel stays open or closed when switching sections.
   const [panelOpen, setPanelOpen] = useStoredFlag("parlay-board:side-panel-open", true);
 
-  // A week's data stays on screen until the next one arrives, so only trust it once it matches the URL.
-  const shown = data && (!requestedWeek || String(data.week) === requestedWeek) ? data : null;
-  const href = (week: number | null, nextSort: Sort) => {
+  const nflData = data?.sport === "nfl" ? data : null;
+  const nbaData = data?.sport === "nba" ? data : null;
+
+  const isStale =
+    !data ||
+    data.sport !== sport ||
+    (sport === "nfl" && requestedWeek !== null && nflData && String(nflData.week) !== requestedWeek) ||
+    (sport === "nba" && requestedDate !== null && nbaData && nbaData.date !== requestedDate);
+
+  const href = (opts: { sport?: Sport; week?: number | null; date?: string | null; sort?: Sort }) => {
+    const nextSport = opts.sport ?? sport;
     const query = new URLSearchParams();
-    if (week !== null) query.set("week", String(week));
-    if (nextSort !== "most") query.set("sort", nextSort);
+    if (nextSport === "nba") {
+      query.set("sport", "nba");
+      if (opts.date) query.set("date", opts.date);
+    } else if (opts.week !== undefined && opts.week !== null) {
+      query.set("week", String(opts.week));
+    }
+    const nextSort = opts.sort ?? sort;
+    if (nextSort !== "live") query.set("sort", nextSort);
     const text = query.toString();
     return text ? `/scores?${text}` : "/scores";
   };
 
-  const weekSteps = data && (
-    <WeekSteps
-      week={data.week}
-      weeks={data.weeks}
-      linkTo={(week) => href(week, sort)}
-      className={classic ? "ml-auto" : "date-links"}
-    />
-  );
+  const exposure = data?.exposure ?? {};
+  const myGameCount = data ? data.games.filter((g) => Boolean(exposure[g.id])).length : 0;
+  const rawGames = data ? sortGames(data.games, sort) : [];
+  const visibleGames = onlyMyGames && myGameCount > 0 ? rawGames.filter((g) => Boolean(exposure[g.id])) : rawGames;
+  const selectedGame = data?.games.find((g) => g.id === selectedGameId) ?? null;
+
+  // Week O/U summary for the NFL banner
+  const finalWithLines = (nflData?.games ?? []).filter((g) => g.state === "post" && g.overUnder !== null);
+  const oversHit = finalWithLines.filter((g) => g.total > (g.overUnder ?? 0)).length;
+  const undersHit = finalWithLines.filter((g) => g.total < (g.overUnder ?? 0)).length;
+
+  const predictionsCount = nflData?.predictions?.length ?? 0;
+  const totalPicksCount = Object.keys(nflData?.totalPicks ?? {}).length;
+  const tdCount = nflData?.tdScorers?.scorers.length ?? 0;
+
+  const title =
+    sport === "nba"
+      ? nbaData
+        ? formatDayHeading(nbaData.date)
+        : "NBA Scores"
+      : nflData
+        ? nflData.weekLabel
+        : "Scores";
+
+  const navSteps =
+    sport === "nfl" && nflData ? (
+      <WeekSteps
+        week={nflData.week}
+        maxWeek={22}
+        linkTo={(week) => href({ sport: "nfl", week })}
+        className={classic ? "ml-auto" : "date-links"}
+      />
+    ) : sport === "nba" && nbaData ? (
+      <DaySteps
+        date={nbaData.date}
+        linkTo={(date) => href({ sport: "nba", date })}
+        className={classic ? "ml-auto" : "date-links"}
+      />
+    ) : null;
 
   return (
     <SidebarProvider open={panelOpen} onOpenChange={setPanelOpen}>
-      <WeekPanel data={data} activeWeek={data?.week ?? null} anyLive={anyLive} linkTo={(week) => href(week, sort)} />
+      <ScoresPanel
+        sport={sport}
+        nflData={nflData}
+        nbaData={nbaData}
+        anyLive={anyLive}
+        nflHref={(week) => href({ sport: "nfl", week })}
+        nbaHref={(date) => href({ sport: "nba", date })}
+      />
       <SidebarInset className="arena scores-page">
         {classic ? (
           <header className="classic-week">
             <SidebarTrigger className="size-11 shrink-0 rounded-full bg-secondary/80 text-muted-foreground" />
-            <h1 className="min-w-0 font-heading type-display sm:type-hero">
-              {data ? `Week ${data.week}.` : "Scores."}
-            </h1>
-            {weekSteps}
+            <h1 className="min-w-0 font-heading type-display sm:type-hero">{title}.</h1>
+            {navSteps}
           </header>
         ) : (
-          <SportsBanner label="NFL scores" title={data ? `Week ${data.week}` : "Scores"} football navigation={weekSteps}>
-            {shown && (
+          <SportsBanner
+            label={sport === "nba" ? "NBA scores" : "NFL scores"}
+            title={title}
+            football={sport === "nfl"}
+            navigation={navSteps}
+          >
+            {data && (
               <dl className="day-totals">
-                <div><dt>Games</dt><dd>{shown.games.length}</dd></div>
-                <div><dt>Live</dt><dd>{shown.games.filter((g) => g.state === "in").length}</dd></div>
-                <div><dt>Final</dt><dd>{shown.games.filter((g) => g.state === "post").length}</dd></div>
+                <div>
+                  <dt>Games</dt>
+                  <dd>{data.games.length}</dd>
+                </div>
+                <div>
+                  <dt>Live</dt>
+                  <dd>{data.games.filter((g) => g.state === "in").length}</dd>
+                </div>
+                {sport === "nfl" && finalWithLines.length > 0 ? (
+                  <div>
+                    <dt>O/U split</dt>
+                    <dd>
+                      {oversHit}
+                      <span>-{undersHit}</span>
+                    </dd>
+                  </div>
+                ) : (
+                  <div>
+                    <dt>Final</dt>
+                    <dd>{data.games.filter((g) => g.state === "post").length}</dd>
+                  </div>
+                )}
               </dl>
             )}
           </SportsBanner>
         )}
+
         <div className="scores-layout">
-          {shown && shown.games.length > 0 && (
-            <SortBar sort={sort} sortHref={(next) => href(requestedWeek ? Number(requestedWeek) : null, next)} />
-          )}
-          <div className="scores-body" ref={scoreBody}>
+          {/* Top toolbar: Sport toggle + NFL section tabs + Refresh */}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <div role="group" aria-label="Sport" className="inline-flex rounded-full border bg-card p-0.5 type-fine font-semibold">
+                <Link
+                  href={href({ sport: "nfl", week: null })}
+                  className={cn(
+                    "rounded-full px-3 py-1 transition-colors",
+                    sport === "nfl" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  NFL
+                </Link>
+                <Link
+                  href={href({ sport: "nba", date: null })}
+                  className={cn(
+                    "rounded-full px-3 py-1 transition-colors",
+                    sport === "nba" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  NBA
+                </Link>
+              </div>
+
+              {sport === "nfl" && (
+                <div role="tablist" aria-label="Scores sections" className="inline-flex flex-wrap items-center gap-1 type-fine font-semibold">
+                  {(
+                    [
+                      ["games", "Games", nflData?.games.length ?? 0],
+                      ["picks", "Picks", predictionsCount + totalPicksCount],
+                      ["touchdowns", "Touchdowns", tdCount],
+                    ] as const
+                  ).map(([key, label, count]) => (
+                    <button
+                      key={key}
+                      type="button"
+                      role="tab"
+                      aria-selected={tab === key}
+                      onClick={() => setTab(key)}
+                      className={cn(
+                        "cursor-pointer rounded-full border px-3 py-1 transition-colors",
+                        tab === key
+                          ? "border-primary/40 bg-secondary text-foreground"
+                          : "border-transparent text-muted-foreground hover:text-foreground",
+                      )}
+                    >
+                      {label}
+                      {count > 0 && <span className="ml-1.5 tabular-nums opacity-70">{count}</span>}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => void loadScores(sport, requestedWeek, requestedDate, true)}
+              disabled={loading}
+              title="Refresh scores from ESPN"
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border bg-card px-3 py-1 type-fine text-muted-foreground transition-colors hover:text-foreground disabled:opacity-50"
+            >
+              <RefreshCw className={cn("size-3.5", loading && "animate-spin")} />
+              <span>Refresh</span>
+            </button>
+          </div>
+
+          <div className={cn("scores-body transition-opacity", isStale && data && "opacity-60")} ref={scoreBody}>
             {error && (
               <p className="mb-4 max-w-xl rounded-xl border border-destructive/30 bg-card px-6 py-4 type-caption text-destructive">
                 {data ? error : `Couldn't load scores: ${error}`}
               </p>
             )}
 
-            {!shown && !error && <p className="py-32 text-center type-caption text-muted-foreground">Loading scores…</p>}
+            {!data && !error && <p className="py-32 text-center type-caption text-muted-foreground">Loading scores…</p>}
 
-            {shown && shown.games.length === 0 && (
-              <p className="text-muted-foreground">No games scheduled for week {shown.week}.</p>
-            )}
-
-            {shown && shown.games.length > 0 && (
+            {/* GAMES TAB (or NBA always) */}
+            {data && (sport === "nba" || tab === "games") && (
               <>
-                <GameGrid games={sortGames(shown.games, sort)} firstTd={shown.firstTd ?? {}} picks={shown.totalPicks ?? {}} />
-                <TotalPicksRecord picks={Object.values(shown.totalPicks ?? {})} />
+                {data.games.length > 0 && (
+                  <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+                    <SortBar
+                      sort={sort}
+                      sortHref={(next) =>
+                        href({
+                          sport,
+                          week: requestedWeek ? Number(requestedWeek) : null,
+                          date: requestedDate,
+                          sort: next,
+                        })
+                      }
+                    />
+                    {myGameCount > 0 && (
+                      <button
+                        type="button"
+                        aria-pressed={onlyMyGames}
+                        onClick={() => setOnlyMyGames((v) => !v)}
+                        className={cn(
+                          "inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1 type-fine font-semibold transition-colors",
+                          onlyMyGames
+                            ? "border-primary/50 bg-primary/15 text-primary"
+                            : "border-border bg-card text-muted-foreground hover:text-foreground",
+                        )}
+                      >
+                        <Ticket className="size-3.5" />
+                        My games ({myGameCount})
+                      </button>
+                    )}
+                  </div>
+                )}
+
+                {visibleGames.length === 0 ? (
+                  <p className="py-12 text-center type-caption text-muted-foreground">
+                    {sport === "nba"
+                      ? `No NBA games scheduled for ${nbaData?.date ?? "this date"}.`
+                      : `No games scheduled for ${nflData?.weekLabel ?? "this week"}.`}
+                  </p>
+                ) : (
+                  <GameGrid
+                    sport={sport}
+                    games={visibleGames}
+                    firstTd={nflData?.firstTd ?? {}}
+                    picks={nflData?.totalPicks ?? {}}
+                    distinctScorers={nflData?.distinctScorers ?? {}}
+                    exposure={exposure}
+                    onInspect={(g) => setSelectedGameId(g.id)}
+                  />
+                )}
+
+                {nflData && <TotalPicksRecord picks={Object.values(nflData.totalPicks ?? {})} />}
+
+                {nflData && nflData.byes.length > 0 && (
+                  <p className="mt-6 type-caption text-muted-foreground">On bye: {nflData.byes.join(", ")}</p>
+                )}
+
+                {nflData?.totalsProblem && <p className="mt-2 type-fine text-muted-foreground">{nflData.totalsProblem}</p>}
               </>
             )}
 
-            {shown && shown.byes.length > 0 && (
-              <p className="mt-6 type-caption text-muted-foreground">On bye: {shown.byes.join(", ")}</p>
+            {/* PICKS TAB (NFL) */}
+            {nflData && tab === "picks" && (
+              <div className="space-y-10">
+                <TotalPicksRecord picks={Object.values(nflData.totalPicks ?? {})} />
+                {Object.keys(nflData.totalPicks ?? {}).length > 0 && (
+                  <section aria-labelledby="ou-picks-heading">
+                    <h2 id="ou-picks-heading" className="score-heading">
+                      Over / Under picks
+                    </h2>
+                    <ul className="scores-grid mt-4">
+                      {nflData.games
+                        .filter((g) => nflData.totalPicks?.[g.id])
+                        .map((g) => {
+                          const pick = nflData.totalPicks![g.id];
+                          return (
+                            <li key={g.id} className="score-tile flex flex-col gap-2.5">
+                              <div className="flex items-center justify-between gap-2 type-fine text-muted-foreground">
+                                <span className="font-semibold text-foreground">{g.label}</span>
+                                <span>{g.state === "pre" ? formatSpreadLabel(g) ?? "Scheduled" : `${g.away.score}–${g.home.score} (${g.detail})`}</span>
+                              </div>
+                              {pick.note && <p className="type-fine text-muted-foreground">{pick.note}</p>}
+                              <div className="mt-auto">
+                                <TotalPickLine pick={pick} />
+                              </div>
+                            </li>
+                          );
+                        })}
+                    </ul>
+                  </section>
+                )}
+
+                {nflData.predictions && (
+                  <>
+                    <Predictions
+                      id="two-plus-td-picks"
+                      title="Claude's 2+ TD picks"
+                      predictions={nflData.predictions.filter((p) => p.market === "two_plus_td")}
+                    />
+                    <Predictions
+                      id="first-td-picks"
+                      title="Claude's first TD picks"
+                      predictions={nflData.predictions.filter((p) => p.market === "first_td")}
+                    />
+                  </>
+                )}
+
+                {predictionsCount === 0 && totalPicksCount === 0 && (
+                  <p className="py-16 text-center type-caption text-muted-foreground">
+                    No saved predictions for {nflData.weekLabel} yet. Run <code className="font-mono">/predict</code> in Claude Code to generate them.
+                  </p>
+                )}
+              </div>
             )}
 
-            {shown?.totalsProblem && <p className="mt-2 type-fine text-muted-foreground">{shown.totalsProblem}</p>}
-
-            {shown?.predictions && (
-              <>
-                <Predictions
-                  id="two-plus-td-picks"
-                  title="Claude's 2+ TD picks"
-                  predictions={shown.predictions.filter((p) => p.market === "two_plus_td")}
-                />
-                <Predictions
-                  id="first-td-picks"
-                  title="Claude's first TD picks"
-                  predictions={shown.predictions.filter((p) => p.market === "first_td")}
-                />
-              </>
+            {/* TOUCHDOWNS TAB (NFL) */}
+            {nflData && tab === "touchdowns" && (
+              nflData.tdScorers ? (
+                <TdScorers {...nflData.tdScorers} />
+              ) : (
+                <p className="py-20 text-center type-caption text-muted-foreground">Loading touchdown scorers…</p>
+              )
             )}
-
-            {shown?.tdScorers && shown.games.some((g) => g.state !== "pre") && <TdScorers {...shown.tdScorers} />}
           </div>
         </div>
+
+        {/* Game Detail Sheet */}
+        <Sheet open={selectedGame !== null} onOpenChange={(open) => !open && setSelectedGameId(null)}>
+          <SheetContent className="w-full overflow-y-auto sm:max-w-lg">
+            {selectedGame && (
+              <GameDetailSheet
+                sport={sport}
+                game={selectedGame}
+                firstTd={nflData?.firstTd?.[selectedGame.id]}
+                pick={nflData?.totalPicks?.[selectedGame.id]}
+                scorers={(nflData?.tdScorers?.scorers ?? []).filter((s) => s.game === selectedGame.label)}
+                exposure={exposure[selectedGame.id]}
+              />
+            )}
+          </SheetContent>
+        </Sheet>
       </SidebarInset>
     </SidebarProvider>
   );
 }
 
-function WeekPanel({
-  data,
-  activeWeek,
+function ScoresPanel({
+  sport,
+  nflData,
+  nbaData,
   anyLive,
-  linkTo,
+  nflHref,
+  nbaHref,
 }: {
-  data: ScoresData | null;
-  activeWeek: number | null;
+  sport: Sport;
+  nflData: NflScoresData | null;
+  nbaData: NbaScoresData | null;
   anyLive: boolean;
-  linkTo: (week: number) => string;
+  nflHref: (week: number) => string;
+  nbaHref: (date: string | null) => string;
 }) {
   const { setOpenMobile } = useSidebar();
-  const weeks = Array.from({ length: data?.weeks ?? 0 }, (_, i) => i + 1);
+  const weeks = Array.from({ length: nflData?.weeks ?? 18 }, (_, i) => i + 1);
+  const playoffs = nflData?.postseasonWeeks ?? [
+    { week: 19, label: "Wild Card" },
+    { week: 20, label: "Divisional" },
+    { week: 21, label: "Conference" },
+    { week: 22, label: "Super Bowl" },
+  ];
+
+  const todayIso = new Date().toISOString().slice(0, 10);
+  const nbaDays = [-2, -1, 0, 1].map((offset) => shiftDate(nbaData?.date ?? todayIso, offset));
 
   return (
     <Sidebar>
-      <PanelHeader live={anyLive} fetchedAt={data?.fetchedAt ?? null} />
+      <PanelHeader live={anyLive} fetchedAt={(nflData ?? nbaData)?.fetchedAt ?? null} />
       <SidebarContent>
         <SectionNav />
-        {weeks.length > 0 && (
+        {sport === "nfl" ? (
+          <>
+            <SidebarGroup>
+              <SidebarGroupLabel>Playoffs</SidebarGroupLabel>
+              <SidebarGroupContent>
+                <SidebarMenu>
+                  {playoffs.map((r) => (
+                    <SidebarMenuItem key={r.week}>
+                      <SidebarMenuButton
+                        isActive={r.week === nflData?.week}
+                        render={<Link href={nflHref(r.week)} />}
+                        onClick={() => setOpenMobile(false)}
+                      >
+                        <span className="truncate">{r.label}</span>
+                      </SidebarMenuButton>
+                      {r.week === nflData?.currentWeek && (
+                        <SidebarMenuBadge className="text-muted-foreground">Now</SidebarMenuBadge>
+                      )}
+                    </SidebarMenuItem>
+                  ))}
+                </SidebarMenu>
+              </SidebarGroupContent>
+            </SidebarGroup>
+            <SidebarGroup>
+              <SidebarGroupLabel>Regular Season</SidebarGroupLabel>
+              <SidebarGroupContent>
+                <SidebarMenu>
+                  {weeks.map((week) => (
+                    <SidebarMenuItem key={week}>
+                      <SidebarMenuButton
+                        isActive={week === nflData?.week}
+                        render={<Link href={nflHref(week)} />}
+                        onClick={() => setOpenMobile(false)}
+                      >
+                        <span className="truncate">Week {week}</span>
+                      </SidebarMenuButton>
+                      {week === nflData?.currentWeek && (
+                        <SidebarMenuBadge className="text-muted-foreground">Now</SidebarMenuBadge>
+                      )}
+                    </SidebarMenuItem>
+                  ))}
+                </SidebarMenu>
+              </SidebarGroupContent>
+            </SidebarGroup>
+          </>
+        ) : (
           <SidebarGroup>
-            <SidebarGroupLabel>Weeks</SidebarGroupLabel>
+            <SidebarGroupLabel>NBA Slate</SidebarGroupLabel>
             <SidebarGroupContent>
               <SidebarMenu>
-                {weeks.map((week) => (
-                  <SidebarMenuItem key={week}>
+                <SidebarMenuItem>
+                  <SidebarMenuButton
+                    isActive={nbaData?.date === todayIso}
+                    render={<Link href={nbaHref(null)} />}
+                    onClick={() => setOpenMobile(false)}
+                  >
+                    <span className="truncate">Today</span>
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
+                {nbaDays.map((d) => (
+                  <SidebarMenuItem key={d}>
                     <SidebarMenuButton
-                      isActive={week === activeWeek}
-                      render={<Link href={linkTo(week)} />}
+                      isActive={d === nbaData?.date}
+                      render={<Link href={nbaHref(d)} />}
                       onClick={() => setOpenMobile(false)}
                     >
-                      <span className="truncate">Week {week}</span>
+                      <span className="truncate">{formatDayHeading(d)}</span>
                     </SidebarMenuButton>
-                    {week === data?.currentWeek && <SidebarMenuBadge className="text-muted-foreground">Now</SidebarMenuBadge>}
                   </SidebarMenuItem>
                 ))}
               </SidebarMenu>
@@ -252,22 +666,20 @@ function WeekPanel({
   );
 }
 
-// Previous and next week beside the title, keeping the sort. A step past week 1 or the last
-// regular-season week is shown disabled rather than hidden, so the pair doesn't jump around.
 function WeekSteps({
   week,
-  weeks,
+  maxWeek,
   linkTo,
   className,
 }: {
   week: number;
-  weeks: number;
+  maxWeek: number;
   linkTo: (week: number) => string;
   className?: string;
 }) {
   const step = (to: number, label: string, Icon: typeof ChevronLeft) => {
     const style = "grid size-11 place-items-center rounded-full bg-secondary/80 text-muted-foreground";
-    if (to < 1 || to > weeks) {
+    if (to < 1 || to > maxWeek) {
       return (
         <span aria-disabled="true" aria-label={label} className={cn(style, "opacity-40")}>
           <Icon className="size-5" />
@@ -275,7 +687,7 @@ function WeekSteps({
       );
     }
     return (
-      <Link href={linkTo(to)} aria-label={`${label}: week ${to}`} title={`Week ${to}`} className={cn(style, "transition-colors hover:text-foreground")}>
+      <Link href={linkTo(to)} aria-label={`${label}: week ${to}`} className={cn(style, "transition-colors hover:text-foreground")}>
         <Icon className="size-5" />
       </Link>
     );
@@ -288,9 +700,27 @@ function WeekSteps({
   );
 }
 
-// The same pills as the board's sort bar. Kickoff is schedule order; the points sorts put
-// games yet to start last.
-const SORT_LABELS: Record<Sort, string> = { kickoff: "Kickoff", most: "Most points", fewest: "Fewest points" };
+function DaySteps({
+  date,
+  linkTo,
+  className,
+}: {
+  date: string;
+  linkTo: (date: string) => string;
+  className?: string;
+}) {
+  const style = "grid size-11 place-items-center rounded-full bg-secondary/80 text-muted-foreground transition-colors hover:text-foreground";
+  return (
+    <nav aria-label="Days" className={cn("flex shrink-0 items-center gap-2", className)}>
+      <Link href={linkTo(shiftDate(date, -1))} aria-label="Previous day" className={style}>
+        <ChevronLeft className="size-5" />
+      </Link>
+      <Link href={linkTo(shiftDate(date, 1))} aria-label="Next day" className={style}>
+        <ChevronRight className="size-5" />
+      </Link>
+    </nav>
+  );
+}
 
 function SortBar({ sort, sortHref }: { sort: Sort; sortHref: (sort: Sort) => string }) {
   return (
@@ -311,31 +741,42 @@ function SortBar({ sort, sortHref }: { sort: Sort; sortHref: (sort: Sort) => str
   );
 }
 
-// The available width and the theme determine how many matchups fit on a row.
 function GameGrid({
+  sport,
   games,
   firstTd,
   picks,
+  distinctScorers,
+  exposure,
+  onInspect,
 }: {
+  sport: Sport;
   games: ScoreGame[];
   firstTd: Record<string, FirstTdScorer | null>;
   picks: Record<string, TotalPick>;
+  distinctScorers: Record<string, Record<string, number>>;
+  exposure: Record<string, GameExposure>;
+  onInspect: (game: ScoreGame) => void;
 }) {
   return (
     <ul className="scores-grid matchups">
       {games.map((game) => (
-        // min-w-0 lets long first-TD text truncate instead of widening the column.
         <li key={game.id} className="min-w-0">
-          <GameCard game={game} firstTd={firstTd[game.id]} pick={picks[game.id]} />
+          <GameCard
+            sport={sport}
+            game={game}
+            firstTd={firstTd[game.id]}
+            pick={picks[game.id]}
+            distinct={distinctScorers[game.id]}
+            exposure={exposure[game.id]}
+            onInspect={() => onInspect(game)}
+          />
         </li>
       ))}
     </ul>
   );
 }
 
-// One market's picks for the week (2+ TDs or the first TD), in kickoff order and most likely first
-// within a kickoff. Each card carries the model's logo and, once its game starts, what's happened so
-// far and a hit or miss mark like a parlay leg.
 function Predictions({ id, title, predictions: unsorted }: { id: string; title: string; predictions: Prediction[] }) {
   if (unsorted.length === 0) return null;
   const predictions = [...unsorted].sort(
@@ -344,7 +785,7 @@ function Predictions({ id, title, predictions: unsorted }: { id: string; title: 
   const decided = predictions.filter((p) => p.status === "hit" || p.status === "missed");
   const hits = decided.filter((p) => p.status === "hit").length;
   return (
-    <section aria-labelledby={`${id}-heading`} className="mt-12">
+    <section aria-labelledby={`${id}-heading`}>
       <h2 id={`${id}-heading`} className="score-heading">
         {title}
         {decided.length > 0 && (
@@ -359,7 +800,6 @@ function Predictions({ id, title, predictions: unsorted }: { id: string; title: 
             <FlipCard label={`${p.name}, ${title}`} back={<PredictionBack prediction={p} />}>
               <div className="score-tile flex h-full flex-col gap-3">
                 <div className="flex items-center gap-3">
-                  {/* ESPN's CDN headshot; a missing one hides itself. */}
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     src={p.headshot ?? ""}
@@ -407,8 +847,6 @@ function Predictions({ id, title, predictions: unsorted }: { id: string; title: 
   );
 }
 
-// The card's note, cut to two lines, opens the whole card in a dialog: the player, the full note,
-// how the pick stands and its sources.
 function PredictionDialog({ prediction: p }: { prediction: Prediction }) {
   return (
     <Dialog>
@@ -469,8 +907,6 @@ function PredictionDialog({ prediction: p }: { prediction: Prediction }) {
   );
 }
 
-// Before kickoff an empty circle. Then what's happened so far: a 2+ TD pick shows his touchdowns,
-// a first-TD pick shows who scored first. A check when it hits, an X when it misses.
 function PickMark({ prediction: p }: { prediction: Prediction }) {
   const shown = p.market === "first_td" && p.status === "live" ? "No TD yet" : p.result;
   if (p.status === "hit")
@@ -500,7 +936,6 @@ function PickMark({ prediction: p }: { prediction: Prediction }) {
 const OTHER = "Other";
 const POSITION_ORDER = ["QB", "RB", "WR", "TE"];
 
-// The positions among the scorers with how many each, skill positions first, anyone else after.
 function positionsOf(scorers: TdScorer[]): [string, number][] {
   const counts = new Map<string, number>();
   for (const p of scorers) counts.set(p.position ?? OTHER, (counts.get(p.position ?? OTHER) ?? 0) + 1);
@@ -508,50 +943,89 @@ function positionsOf(scorers: TdScorer[]): [string, number][] {
   return [...counts].sort(([a], [b]) => rank(a) - rank(b) || a.localeCompare(b));
 }
 
-// Everyone who found the end zone this week (rushing plus receiving, as anytime TD bets count it), most first.
 function TdScorers({ scorers: all, problem }: { scorers: TdScorer[]; problem: string | null }) {
   const [position, setPosition] = useState<string | null>(null);
+  const [multiOnly, setMultiOnly] = useState(false);
+  const [query, setQuery] = useState("");
   const positions = positionsOf(all);
-  // A filter for a position nobody holds any more (another week) shows everyone instead.
   const active = position && positions.some(([p]) => p === position) ? position : null;
-  const scorers = active ? all.filter((p) => (p.position ?? OTHER) === active) : all;
   const multi = all.filter((p) => p.touchdowns >= 2).length;
+  const q = query.trim().toLowerCase();
+
+  const scorers = all.filter((p) => {
+    if (active && (p.position ?? OTHER) !== active) return false;
+    if (multiOnly && p.touchdowns < 2) return false;
+    if (q && !`${p.name} ${p.team} ${p.game}`.toLowerCase().includes(q)) return false;
+    return true;
+  });
+
   return (
-    <section aria-labelledby="td-scorers-heading" className="mt-12">
-      <h2 id="td-scorers-heading" className="score-heading">
-        Touchdowns
-        {all.length > 0 && (
-          <span className="type-caption font-normal text-muted-foreground tabular-nums">
-            {all.length} {all.length === 1 ? "player" : "players"}
-            {multi > 0 && `, ${multi} with 2+`}
-          </span>
-        )}
-      </h2>
-      {positions.length > 1 && (
-        <div role="group" aria-label="Filter by position" className="mt-4 flex flex-wrap items-center gap-2 type-caption">
-          {[[null, all.length] as const, ...positions].map(([key, count]) => (
-            <button
-              key={key ?? "all"}
-              type="button"
-              aria-pressed={key === active}
-              onClick={() => setPosition(key)}
-              className={cn(
-                "rounded-full px-3 py-1 transition-colors focus-visible:outline-2 focus-visible:outline-ring",
-                key === active ? "bg-secondary text-foreground" : "text-muted-foreground hover:text-foreground",
-              )}
-            >
-              {key ?? "All"} <span className="tabular-nums text-muted-foreground">{count}</span>
-            </button>
-          ))}
+    <section aria-labelledby="td-scorers-heading">
+      <div className="flex flex-wrap items-baseline justify-between gap-3">
+        <h2 id="td-scorers-heading" className="score-heading">
+          Touchdowns
+          {all.length > 0 && (
+            <span className="type-caption font-normal text-muted-foreground tabular-nums">
+              {all.length} {all.length === 1 ? "player" : "players"}
+              {multi > 0 && `, ${multi} with 2+`}
+            </span>
+          )}
+        </h2>
+        <div className="relative w-full sm:w-56">
+          <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Filter player or team…"
+            className="h-8 pl-8 type-fine"
+          />
         </div>
-      )}
+      </div>
+
+      <div className="mt-4 flex flex-wrap items-center gap-2 type-caption">
+        {positions.length > 1 && (
+          <div role="group" aria-label="Filter by position" className="flex flex-wrap items-center gap-1.5">
+            {[[null, all.length] as const, ...positions].map(([key, count]) => (
+              <button
+                key={key ?? "all"}
+                type="button"
+                aria-pressed={key === active}
+                onClick={() => setPosition(key)}
+                className={cn(
+                  "cursor-pointer rounded-full px-3 py-1 transition-colors",
+                  key === active ? "bg-secondary text-foreground" : "text-muted-foreground hover:text-foreground",
+                )}
+              >
+                {key ?? "All"} <span className="tabular-nums text-muted-foreground">{count}</span>
+              </button>
+            ))}
+          </div>
+        )}
+        {multi > 0 && (
+          <button
+            type="button"
+            aria-pressed={multiOnly}
+            onClick={() => setMultiOnly((v) => !v)}
+            className={cn(
+              "ml-auto cursor-pointer rounded-full border px-3 py-1 type-fine font-semibold transition-colors",
+              multiOnly
+                ? "border-primary/50 bg-primary/15 text-primary"
+                : "border-border text-muted-foreground hover:text-foreground",
+            )}
+          >
+            2+ TD only ({multi})
+          </button>
+        )}
+      </div>
+
       {scorers.length === 0 ? (
-        <p className="mt-3 type-caption text-muted-foreground">Nobody has scored a touchdown yet this week.</p>
+        <p className="mt-6 type-caption text-muted-foreground">
+          {all.length === 0 ? "Nobody has scored a touchdown yet this week." : "No scorers match that filter."}
+        </p>
       ) : (
         <ul className="scores-grid mt-4">
           {scorers.map((p) => (
             <li key={p.athleteId} className="score-tile flex items-center gap-3">
-              {/* ESPN's CDN headshot; a missing one hides itself. */}
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={p.headshot ?? ""}
@@ -582,7 +1056,9 @@ function TdScorers({ scorers: all, problem }: { scorers: TdScorer[]; problem: st
                 </span>
               </span>
               <span className="shrink-0 text-right leading-none">
-                <span className="font-heading type-tagline font-semibold tabular-nums">{p.touchdowns}</span>
+                <span className={cn("font-heading type-tagline font-semibold tabular-nums", p.touchdowns >= 2 && "text-hit")}>
+                  {p.touchdowns}
+                </span>
                 <span className="ml-1 type-fine text-muted-foreground">TD</span>
               </span>
             </li>
@@ -594,22 +1070,21 @@ function TdScorers({ scorers: all, problem }: { scorers: TdScorer[]; problem: st
   );
 }
 
-// How a final total landed against the line, as a badge: green for over, red for under, grey on a
-// push (only possible on a whole-number line).
 const OVER_UNDER: Record<"over" | "under" | "push", { label: string; className: string }> = {
   over: { label: "Over", className: "bg-hit text-white dark:text-black" },
   under: { label: "Under", className: "bg-miss text-white" },
   push: { label: "Push", className: "bg-secondary text-muted-foreground" },
 };
 
-function OverUnderBadge({ total, line }: { total: number; line: number }) {
+function OverUnderBadge({ total, line, live = false }: { total: number; line: number; live?: boolean }) {
+  if (live) {
+    if (total <= line) return null;
+    return <Badge className="h-5 bg-hit px-2 text-white dark:text-black">Over hit</Badge>;
+  }
   const result = OVER_UNDER[total > line ? "over" : total < line ? "under" : "push"];
   return <Badge className={cn("h-5 px-2", result.className)}>{result.label}</Badge>;
 }
 
-// The game's first touchdown, under the scores: who, how and when. Shown once the
-// game starts; "No TD yet" until someone scores, or "No touchdowns" in a final without one. A game
-// whose plays couldn't be read (undefined) shows nothing.
 function FirstTdLine({ game, scorer }: { game: ScoreGame; scorer: FirstTdScorer | null | undefined }) {
   if (game.state === "pre" || scorer === undefined) return null;
   return (
@@ -648,7 +1123,6 @@ function FirstTdLine({ game, scorer }: { game: ScoreGame; scorer: FirstTdScorer 
   );
 }
 
-// How the week's over/under picks are doing once any has been decided, under the grid.
 function TotalPicksRecord({ picks }: { picks: TotalPick[] }) {
   const decided = picks.filter((p) => p.status === "hit" || p.status === "missed");
   if (decided.length === 0) return null;
@@ -656,7 +1130,11 @@ function TotalPicksRecord({ picks }: { picks: TotalPick[] }) {
   return (
     <p className="mt-4 flex flex-wrap items-center gap-2 type-caption text-muted-foreground">
       <SiClaude aria-hidden className="size-3.5 text-[#D97757]" />
-      Claude&apos;s over/under picks: <span className="text-foreground tabular-nums">{hits} of {decided.length}</span> right
+      Claude&apos;s over/under picks:{" "}
+      <span className="text-foreground tabular-nums">
+        {hits} of {decided.length}
+      </span>{" "}
+      right
     </p>
   );
 }
@@ -669,8 +1147,6 @@ const PICK_MARK: Record<TotalPick["status"], { Icon: typeof Circle; label: strin
   push: { Icon: Circle, label: "Push", className: "text-muted-foreground" },
 };
 
-// The model's over/under pick for the game: which side, against what line, how sure, and once the
-// game starts whether it has come in. The reasoning shows on hover.
 function TotalPickLine({ pick }: { pick: TotalPick }) {
   const mark = PICK_MARK[pick.status];
   return (
@@ -685,7 +1161,7 @@ function TotalPickLine({ pick }: { pick: TotalPick }) {
         <span className="text-muted-foreground tabular-nums"> · {Math.round(pick.probability * 100)}%</span>
       </span>
       <span className="ml-auto flex shrink-0 items-center gap-2">
-        <FlipToggle />
+        <FlipToggle label="Why" />
         <span className={cn("flex items-center gap-1", mark.className)}>
           {pick.status === "push" && "Push"}
           <mark.Icon role="img" aria-label={mark.label} className="size-3.5" />
@@ -695,11 +1171,11 @@ function TotalPickLine({ pick }: { pick: TotalPick }) {
   );
 }
 
-function TeamLogo({ team }: { team: ScoreGame["home"] }) {
+function TeamLogo({ team, sport }: { team: ScoreGame["home"]; sport: Sport }) {
   return (
     // eslint-disable-next-line @next/next/no-img-element
     <img
-      src={`/team-logos/nfl/${team.abbr.toLowerCase()}.png`}
+      src={`/team-logos/${sport}/${team.abbr.toLowerCase()}.png`}
       alt=""
       width={40}
       height={40}
@@ -709,36 +1185,41 @@ function TeamLogo({ team }: { team: ScoreGame["home"] }) {
   );
 }
 
-function Matchup({ game }: { game: ScoreGame }) {
+function Matchup({ game, sport }: { game: ScoreGame; sport: Sport }) {
   const design = useDesign();
   const started = game.state !== "pre";
-  const projected = !started && game.overUnder !== null && game.spread !== null
-    ? impliedPoints(game.overUnder, game.spread) : null;
+  const projected =
+    !started && game.overUnder !== null && game.spread !== null ? impliedPoints(game.overUnder, game.spread) : null;
   const sides = ["away", "home"] as const;
   const winner = (side: (typeof sides)[number]) =>
     game.state === "post" && game[side].score > game[side === "away" ? "home" : "away"].score;
   const points = (side: (typeof sides)[number]) => (
     <span className="team-points">
-      {started ? game[side].score : projected ? (
+      {started ? (
+        game[side].score
+      ) : projected ? (
         <span title={`${game[side].abbr} implied points, from the over/under and spread`}>
           {design === "volt" && <span className="implied-label">Implied</span>}
           {projected[side].toLocaleString(undefined, { maximumFractionDigits: 1 })}
         </span>
-      ) : "–"}
+      ) : (
+        "–"
+      )}
     </span>
   );
 
   if (design === "press") {
-    // Use actual period counts to include overtime and leave unplayed quarters blank.
     const periods = Array.from({ length: Math.max(4, game.away.quarters.length, game.home.quarters.length) }, (_, i) => i);
     return (
       <table className="box-score">
         <thead>
           <tr>
             <th scope="col">Team</th>
-            {started ? periods.map((i) => (
-              <th key={i} scope="col">{i < 4 ? i + 1 : i === 4 ? "OT" : `OT${i - 3}`}</th>
-            )) : <th scope="col">Record</th>}
+            {started ? (
+              periods.map((i) => <th key={i} scope="col">{i < 4 ? i + 1 : i === 4 ? "OT" : `OT${i - 3}`}</th>)
+            ) : (
+              <th scope="col">Record</th>
+            )}
             <th scope="col">{started ? "Pts" : "Implied"}</th>
           </tr>
         </thead>
@@ -749,7 +1230,7 @@ function Matchup({ game }: { game: ScoreGame }) {
               <tr key={side} data-winner={winner(side)}>
                 <th scope="row">
                   <span className="box-team">
-                    <TeamLogo team={team} />
+                    <TeamLogo team={team} sport={sport} />
                     <span className="team-name">{team.name}</span>
                     <span className="team-abbr">{team.abbr}</span>
                   </span>
@@ -770,10 +1251,12 @@ function Matchup({ game }: { game: ScoreGame }) {
         const team = game[side];
         return (
           <div key={side} className="score-side" data-winner={winner(side)}>
-            <TeamLogo team={team} />
+            <TeamLogo team={team} sport={sport} />
             <span className="team-info">
               <span className="team-name">{team.name}</span>
-              <span className="team-abbr" title={team.name}>{team.abbr}</span>
+              <span className="team-abbr" title={team.name}>
+                {team.abbr}
+              </span>
               {team.record && <span className="team-record">{team.record}</span>}
             </span>
             {points(side)}
@@ -785,9 +1268,31 @@ function Matchup({ game }: { game: ScoreGame }) {
   );
 }
 
-function GameCard({ game, firstTd, pick }: { game: ScoreGame; firstTd?: FirstTdScorer | null; pick?: TotalPick }) {
+function GameCard({
+  sport,
+  game,
+  firstTd,
+  pick,
+  distinct,
+  exposure,
+  onInspect,
+}: {
+  sport: Sport;
+  game: ScoreGame;
+  firstTd?: FirstTdScorer | null;
+  pick?: TotalPick;
+  distinct?: Record<string, number>;
+  exposure?: GameExposure;
+  onInspect: () => void;
+}) {
   const started = game.state !== "pre";
   const kickoff = new Date(game.date).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" });
+  const spreadLabel = formatSpreadLabel(game);
+  const awayDistinct = distinct?.[game.away.abbr] ?? 0;
+  const homeDistinct = distinct?.[game.home.abbr] ?? 0;
+  const has3Stack = sport === "nfl" && started && (awayDistinct >= 3 || homeDistinct >= 3);
+  const has2x2 = sport === "nfl" && started && awayDistinct >= 2 && homeDistinct >= 2;
+
   const card = (
     <article aria-label={`${game.away.abbr} at ${game.home.abbr}`} data-state={game.state} className="score-tile game-card">
       <div className="game-header">
@@ -796,18 +1301,72 @@ function GameCard({ game, firstTd, pick }: { game: ScoreGame; firstTd?: FirstTdS
           {started ? game.detail : kickoff}
         </span>
         <span className="game-line">
-          {started && <span>Total <b>{game.total}</b></span>}
-          {game.overUnder !== null && <span>O/U <b>{game.overUnder}</b></span>}
-          {game.state === "post" && game.overUnder !== null && <OverUnderBadge total={game.total} line={game.overUnder} />}
+          {started && (
+            <span>
+              Total <b>{game.total}</b>
+            </span>
+          )}
+          {game.overUnder !== null && (
+            <span>
+              O/U <b>{game.overUnder}</b>
+            </span>
+          )}
+          {spreadLabel && <span>{spreadLabel}</span>}
+          {game.overUnder !== null && game.state === "post" && <OverUnderBadge total={game.total} line={game.overUnder} />}
+          {game.overUnder !== null && game.state === "in" && <OverUnderBadge total={game.total} line={game.overUnder} live />}
         </span>
       </div>
-      <Matchup game={game} />
-      <FirstTdLine game={game} scorer={firstTd} />
-      {pick && <TotalPickLine pick={pick} />}
+
+      <Matchup game={game} sport={sport} />
+
+      {/* Meta strip: parlay exposure, distinct TD scorers (NFL), and game details trigger */}
+      <div className="score-extra flex-wrap justify-between">
+        <div className="flex flex-wrap items-center gap-1.5">
+          {exposure && (
+            <button
+              type="button"
+              onClick={onInspect}
+              className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-primary/40 bg-primary/10 px-1.5 py-0.5 font-semibold text-primary"
+            >
+              <Ticket className="size-3" />
+              <span>
+                {exposure.totalLegs} {exposure.totalLegs === 1 ? "leg" : "legs"}
+              </span>
+              {(exposure.hits > 0 || exposure.losses > 0) && (
+                <span className="text-muted-foreground">
+                  ({exposure.hits}✓{exposure.losses > 0 ? ` ${exposure.losses}✗` : ""})
+                </span>
+              )}
+            </button>
+          )}
+          {sport === "nfl" && started && distinct && (
+            <span
+              title="Distinct rushing/receiving TD scorers per team"
+              className={cn(
+                "rounded-md border px-1.5 py-0.5 tabular-nums",
+                has3Stack || has2x2 ? "border-hit/40 bg-hit/10 font-semibold text-hit" : "border-border text-muted-foreground",
+              )}
+            >
+              TDs {game.away.abbr} {awayDistinct} · {game.home.abbr} {homeDistinct}
+              {has2x2 ? " (2+2)" : has3Stack ? " (3+)" : ""}
+            </span>
+          )}
+        </div>
+        <button
+          type="button"
+          onClick={onInspect}
+          className="ml-auto cursor-pointer text-muted-foreground underline-offset-2 transition-colors hover:text-foreground hover:underline"
+        >
+          Details
+        </button>
+      </div>
+
+      {sport === "nfl" && <FirstTdLine game={game} scorer={firstTd} />}
+      {sport === "nfl" && pick && <TotalPickLine pick={pick} />}
     </article>
   );
-  // Only a card with a pick has anything on its back.
-  if (!pick) return card;
+
+  if (!pick || sport !== "nfl") return card;
   return (
     <FlipCard label={`${game.away.abbr} at ${game.home.abbr} over/under pick`} back={<TotalPickBack pick={pick} />}>
       {card}
@@ -815,18 +1374,176 @@ function GameCard({ game, firstTd, pick }: { game: ScoreGame; firstTd?: FirstTdS
   );
 }
 
-// A card that turns over to show its back: where a pick's evidence came from. Clicking anywhere on
-// it flips it, except on its links and buttons, or when the click ends a text selection; FlipToggle
-// is the keyboard way in. The front sets the card's height and the back fits inside it (scrolling
-// if it must), so flipping never reflows the grid. The face turned away is inert, so neither
-// tabbing nor a screen reader lands on it.
+function GameDetailSheet({
+  sport,
+  game,
+  firstTd,
+  pick,
+  scorers,
+  exposure,
+}: {
+  sport: Sport;
+  game: ScoreGame;
+  firstTd?: FirstTdScorer | null;
+  pick?: TotalPick;
+  scorers: TdScorer[];
+  exposure?: GameExposure;
+}) {
+  const started = game.state !== "pre";
+  const spreadLabel = formatSpreadLabel(game);
+  const periods = Array.from({ length: Math.max(4, game.away.quarters.length, game.home.quarters.length) }, (_, i) => i);
+  const espnGameUrl = `https://www.espn.com/${sport}/game/_/gameId/${encodeURIComponent(game.id)}`;
+
+  return (
+    <div className="space-y-6 p-1">
+      <SheetHeader>
+        <SheetTitle className="flex items-center justify-between gap-2 pr-6">
+          <span>{game.label}</span>
+          <span className="type-caption font-normal text-muted-foreground">{game.detail}</span>
+        </SheetTitle>
+        <SheetDescription className="flex flex-wrap items-center gap-x-3 gap-y-1 tabular-nums">
+          {game.overUnder !== null && <span>O/U {game.overUnder}</span>}
+          {spreadLabel && <span>Spread {spreadLabel}</span>}
+          {started && <span>Total {game.total}</span>}
+          <a
+            href={espnGameUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1 text-primary underline-offset-2 hover:underline"
+          >
+            ESPN box score <ExternalLink className="size-3" />
+          </a>
+        </SheetDescription>
+      </SheetHeader>
+
+      {/* Quarter-by-quarter linescore */}
+      {started && (
+        <div className="overflow-x-auto rounded-lg border bg-card p-3">
+          <table className="w-full type-caption tabular-nums">
+            <thead className="border-b text-muted-foreground">
+              <tr>
+                <th className="pb-1.5 text-left font-normal">Team</th>
+                {periods.map((i) => (
+                  <th key={i} className="px-2 pb-1.5 text-right font-normal">
+                    {i < 4 ? `Q${i + 1}` : i === 4 ? "OT" : `OT${i - 3}`}
+                  </th>
+                ))}
+                <th className="pb-1.5 pl-2 text-right font-semibold text-foreground">T</th>
+              </tr>
+            </thead>
+            <tbody>
+              {[game.away, game.home].map((team) => (
+                <tr key={team.abbr} className="border-t border-border/50">
+                  <td className="py-1.5 font-semibold">{team.abbr}</td>
+                  {periods.map((i) => (
+                    <td key={i} className="px-2 py-1.5 text-right text-muted-foreground">
+                      {team.quarters[i] ?? "–"}
+                    </td>
+                  ))}
+                  <td className="py-1.5 pl-2 text-right font-semibold">{team.score}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {/* Your parlay legs in this game */}
+      {exposure && exposure.legs.length > 0 && (
+        <section>
+          <h3 className="type-caption font-semibold">Your parlay legs ({exposure.legs.length})</h3>
+          <ul className="mt-2 divide-y rounded-lg border bg-card">
+            {exposure.legs.map((leg) => (
+              <li key={leg.legId} className="flex items-center justify-between gap-2 px-3 py-2 type-fine tabular-nums">
+                <div className="min-w-0">
+                  <p className="truncate font-semibold text-foreground">
+                    {leg.playerName}{" "}
+                    <span className="font-normal text-muted-foreground">
+                      {leg.direction} {leg.line} {leg.statLabel}
+                    </span>
+                  </p>
+                  <p className="truncate text-muted-foreground">
+                    {leg.parlayName}
+                    {leg.isMock ? " (mock)" : leg.lockedIn ? " · Locked" : ""}
+                  </p>
+                </div>
+                <Badge
+                  variant="outline"
+                  className={cn(
+                    "shrink-0",
+                    leg.result === "hit"
+                      ? "border-hit/40 text-hit"
+                      : leg.result === "lost"
+                        ? "border-miss/40 text-miss"
+                        : "text-muted-foreground",
+                  )}
+                >
+                  {leg.result ?? "open"}
+                  {leg.finalValue !== null && ` (${leg.finalValue})`}
+                </Badge>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {/* NFL TD Scorers in this game */}
+      {sport === "nfl" && started && (
+        <section>
+          <h3 className="type-caption font-semibold">Touchdown scorers ({scorers.length})</h3>
+          {firstTd && (
+            <p className="mt-1 type-fine text-muted-foreground">
+              First TD: <span className="font-semibold text-foreground">{firstTd.name}</span>
+              {firstTd.how && ` · ${firstTd.how}`}
+            </p>
+          )}
+          {scorers.length === 0 ? (
+            <p className="mt-2 type-fine text-muted-foreground">No rushing or receiving touchdowns yet.</p>
+          ) : (
+            <ul className="mt-2 divide-y rounded-lg border bg-card">
+              {scorers.map((s) => (
+                <li key={s.athleteId} className="flex items-center justify-between gap-2 px-3 py-2 type-fine tabular-nums">
+                  <div className="min-w-0">
+                    <PlayerLink href={s.espnUrl} className="font-semibold">
+                      {s.name}
+                    </PlayerLink>{" "}
+                    <span className="text-muted-foreground">
+                      {s.team}
+                      {s.position ? ` · ${s.position}` : ""}
+                    </span>
+                  </div>
+                  <span className={cn("font-semibold", s.touchdowns >= 2 && "text-hit")}>
+                    {s.touchdowns} TD
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
+
+      {/* Claude O/U pick */}
+      {pick && (
+        <section>
+          <h3 className="type-caption font-semibold">
+            Model pick: <span className="capitalize">{pick.pick}</span> {pick.line} ({Math.round(pick.probability * 100)}%)
+          </h3>
+          {pick.note && <p className="mt-1 type-fine text-muted-foreground">{pick.note}</p>}
+          <div className="mt-2">
+            <SourceList sources={pick.sources} />
+          </div>
+        </section>
+      )}
+    </div>
+  );
+}
+
 const FlipContext = createContext<(() => void) | null>(null);
 
 function FlipCard({ label, back, children }: { label: string; back: ReactNode; children: ReactNode }) {
   const [flipped, setFlipped] = useState(false);
   const root = useRef<HTMLDivElement>(null);
 
-  // Flipping by the button moves focus to the button on the other face, which is about to be the one showing.
   const toggle = useCallback(() => {
     setFlipped((was) => {
       requestAnimationFrame(() =>
@@ -839,7 +1556,6 @@ function FlipCard({ label, back, children }: { label: string; back: ReactNode; c
   }, []);
 
   const onClick = (e: MouseEvent) => {
-    // A dialog opened from the card is portaled out of it, but its clicks still bubble here through React.
     if (!e.currentTarget.contains(e.target as Node)) return;
     if ((e.target as Element).closest("a, button")) return;
     if (window.getSelection()?.toString()) return;
@@ -867,9 +1583,7 @@ function FlipCard({ label, back, children }: { label: string; back: ReactNode; c
   );
 }
 
-// Turns the card over: "Sources" on the front, "Back" on the back. Each face keeps its own label, so
-// the one turning away doesn't change mid-flip.
-function FlipToggle({ back = false }: { back?: boolean }) {
+function FlipToggle({ back = false, label = "Sources" }: { back?: boolean; label?: string }) {
   const toggle = useContext(FlipContext);
   if (!toggle) return null;
   return (
@@ -877,7 +1591,7 @@ function FlipToggle({ back = false }: { back?: boolean }) {
       type="button"
       data-flip-toggle
       onClick={toggle}
-      className="flex items-center gap-1 rounded-sm text-muted-foreground underline-offset-2 transition-colors hover:text-foreground hover:underline focus-visible:outline-2 focus-visible:outline-ring"
+      className="flex cursor-pointer items-center gap-1 rounded-sm text-muted-foreground underline-offset-2 transition-colors hover:text-foreground hover:underline focus-visible:outline-2 focus-visible:outline-ring"
     >
       {back ? (
         <>
@@ -885,14 +1599,12 @@ function FlipToggle({ back = false }: { back?: boolean }) {
           Back
         </>
       ) : (
-        "Sources"
+        label
       )}
     </button>
   );
 }
 
-// The back of a card: which pick it is, its note when the front doesn't show it, and the pages its
-// evidence came from.
 function CardBack({ heading, note, sources }: { heading: ReactNode; note?: string | null; sources: PickSource[] }) {
   return (
     <div className="score-tile flex h-full flex-col gap-3 overflow-y-auto overscroll-contain type-fine">
@@ -907,7 +1619,6 @@ function CardBack({ heading, note, sources }: { heading: ReactNode; note?: strin
   );
 }
 
-// The pages a pick's evidence came from, or a line saying it has none.
 function SourceList({ sources }: { sources: PickSource[] }) {
   if (sources.length === 0) return <p className="border-t pt-2 type-fine text-muted-foreground">No sources were saved with this pick.</p>;
   return (
@@ -932,7 +1643,6 @@ function SourceList({ sources }: { sources: PickSource[] }) {
 
 type PickSource = Prediction["sources"][number];
 
-// "espn.com" for https://www.espn.com/nfl/...
 function siteName(url: string): string {
   try {
     return new URL(url).hostname.replace(/^www\./, "");

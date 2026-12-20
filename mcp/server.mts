@@ -9,18 +9,25 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 import { z } from "zod";
 import {
+  addTarget,
   addToList,
+  archiveResearchCard,
+  archiveTargets,
   createParlay,
   deletePredictions,
   findLeague,
   findLegs,
   listGameTotals,
   listLeagues,
+  listParlays,
   listPlayers,
+  listResearchCards,
+  listTargets,
   removeFromList,
   saveLeague,
   saveLineup,
   savePredictions,
+  saveResearchCard,
   saveTotalPredictions,
   setLegVoided,
   updateLeg,
@@ -31,6 +38,7 @@ import {
   type NewTotalPrediction,
   type NewWatchlistPlayer,
   type PlayerList,
+  type TargetKind,
 } from "../src/lib/db";
 import {
   gameLogUrl,
@@ -58,7 +66,10 @@ import { getDefenseReport } from "../src/lib/defense";
 import { DEFENSE_POSITIONS, RANKED_BY, type DefensePosition, type DefenseVsPosition } from "../src/lib/defense-ranks";
 import { getHitRate } from "../src/lib/hit-rate";
 import { MODELS, type Model } from "../src/lib/labels";
+import { getNbaAngles } from "../src/lib/nba-angles";
+import { getNflAngles } from "../src/lib/nfl-angles";
 import { impliedPoints } from "../src/lib/odds";
+import { getMyParlaysReport, type SportFilter } from "../src/lib/parlay-stats";
 import { PERIOD_KEYS, SPORTS, STAT_KEYS, STATS, isPeriodKey, isStatKey, statsFor, type PeriodKey, type Sport, type StatKey } from "../src/lib/stats";
 
 // Claude Code writes to the hosted database when .env.production.local exists (the same file
@@ -342,7 +353,16 @@ server.registerTool(
       mock: z
         .boolean()
         .optional()
-        .describe("True for a what-if slip the user is not actually submitting to a book. Shown as 🧪. Defaults to false."),
+        .describe("True for a what-if/draft slip the user is not actually submitting to a book yet. Shown as 🧪. Defaults to false."),
+      locked_in: z
+        .boolean()
+        .optional()
+        .describe("True when the user has already placed this slip with a sportsbook and wants it locked in immediately (forces mock: false)."),
+      archive_target_ids: z
+        .array(z.string())
+        .max(20)
+        .optional()
+        .describe("Optional pinned target ids (from get_targets) that were used in this slip and should be archived."),
       wager: z.number().nonnegative().optional().describe("Stake in dollars, if the user gave one"),
       odds: z
         .number()
@@ -383,7 +403,7 @@ server.registerTool(
         .max(15),
     },
   },
-  ({ name, notes, human_involved, model_involved, model, mock, wager, odds, multiplier, payout, legs }) =>
+  ({ name, notes, human_involved, model_involved, model, mock, locked_in, archive_target_ids, wager, odds, multiplier, payout, legs }) =>
     respond(async () => {
       const problems: string[] = [];
       if (odds !== undefined && multiplier !== undefined) {
@@ -438,8 +458,10 @@ server.registerTool(
         legs: valid,
         stake: { wager: wager ?? null, odds: odds ?? null, multiplier: multiplier ?? null, payout: payout ?? null },
         labels: { human: human_involved, model: model_involved ? (model ?? connectedModel()) : null, mock: mock ?? false },
+        lockedIn: locked_in ?? false,
       });
-      return { saved: true, parlay_id: parlayId, board_url: BOARD_URL, legs: valid };
+      const archivedTargets = archive_target_ids?.length ? await archiveTargets(archive_target_ids).catch(() => 0) : 0;
+      return { saved: true, parlay_id: parlayId, locked_in: Boolean(locked_in), archived_targets: archivedTargets, board_url: BOARD_URL, legs: valid };
     }),
 );
 
@@ -1148,5 +1170,312 @@ for (const [list, text] of Object.entries(LIST_TOOLS) as [PlayerList, (typeof LI
       }),
   );
 }
+
+server.registerTool(
+  "get_my_parlay_stats",
+  {
+    description:
+      "Read the user's personal parlay performance from settled slips: overall record, ROI, hit rate & near-miss margin by market, 1-leg-away killers, Real vs. Mock comparison, NFL TD-stack diagnostics (same-team 3-anytime-TD and same-game 2+2 shootouts, including game-environment vs. player-selection misses), and their MVP cash cows and repeat traps. Call this before proposing legs so slips learn from what actually wins and loses.",
+    inputSchema: {
+      sport: z.enum(["all", "nfl", "nba"]).optional().describe("Filter by sport, or 'all' (default)"),
+      include_mocks: z.boolean().optional().describe("Include mock/draft slips in totals (default false; realVsMock always shows both)"),
+    },
+  },
+  ({ sport = "all", include_mocks = false }) =>
+    respond(async () => {
+      const report = await getMyParlaysReport({ sport: sport as SportFilter, includeMocks: include_mocks });
+      return {
+        overview: report.overview,
+        real_vs_mock: report.realVsMock,
+        margin_summary: report.marginSummary,
+        one_leg_killers: report.oneLegKillers,
+        markets: report.markets,
+        by_size: report.bySize,
+        by_builder: report.byBuilder,
+        td_stacks: report.tdStacks,
+        mvps: report.mvps.map((p) => ({ athlete_id: p.athleteId, name: p.name, sport: p.sport, team: p.team, record: `${p.hits}/${p.legs}`, hit_rate: p.hitRate, top_markets: p.topMarkets })),
+        traps: report.traps.map((p) => ({ athlete_id: p.athleteId, name: p.name, sport: p.sport, team: p.team, record: `${p.hits}/${p.legs}`, hit_rate: p.hitRate, top_markets: p.topMarkets })),
+        stats_url: `${BOARD_URL}/stats`,
+      };
+    }),
+);
+
+server.registerTool(
+  "get_recent_parlays",
+  {
+    description:
+      "List recent saved parlays (newest first) with every leg's line, final value, margin, and outcome. Useful for reviewing specific recent wins, near-misses, or comparing mock drafts against locked-in slips.",
+    inputSchema: {
+      sport: z.enum(["all", "nfl", "nba"]).optional().describe("Filter to slips containing this sport, or 'all'"),
+      limit: z.number().int().min(1).max(30).optional().describe("How many slips to return (default 10)"),
+      include_mocks: z.boolean().optional().describe("Include mock/draft slips (default true)"),
+    },
+  },
+  ({ sport = "all", limit = 10, include_mocks = true }) =>
+    respond(async () => {
+      const all = await listParlays();
+      const filtered = all
+        .filter((p) => (include_mocks || !p.is_mock) && (sport === "all" || p.legs.some((l) => l.sport === sport)))
+        .slice(0, limit);
+      return {
+        parlays: filtered.map((p) => ({
+          id: p.id,
+          name: p.name,
+          notes: p.notes,
+          created_at: p.created_at,
+          is_mock: p.is_mock,
+          locked_in: p.locked_at !== null,
+          result: p.marked_lost_at ? "lost" : p.result,
+          wager: p.wager,
+          odds: p.odds,
+          multiplier: p.multiplier,
+          payout: p.payout,
+          legs: p.legs.map((l) => ({
+            sport: l.sport,
+            athlete_id: l.athlete_id,
+            player_name: l.player_name,
+            team: l.team_abbr,
+            position: l.player_position,
+            game: l.game_label,
+            stat: l.stat,
+            direction: l.direction,
+            line: Number(l.line),
+            final_value: l.final_value === null ? null : Number(l.final_value),
+            result: l.result,
+            voided: l.voided_at !== null,
+          })),
+        })),
+      };
+    }),
+);
+
+server.registerTool(
+  "get_angles",
+  {
+    description:
+      "Read the app's computed weekly NFL or daily NBA research angles from cached season box scores. For NFL, includes the '3-Scorer Teams' board (for same-team 3 anytime TDs), '2+2 Shootouts' board (for same-game 2 TDs each team), All-TE TDs, 2+ TD hunters, First-TD radar, and hot players. For NBA, includes the Double-Double / Triple-Double radar, hot players, and softest defenses.",
+    inputSchema: {
+      sport: sportInput,
+      focus: z
+        .enum(["all", "three_scorer_teams", "two_by_two_shootouts", "te_td", "multi_td", "first_td", "dd_td", "hot"])
+        .optional()
+        .describe("Optional slice to return so the payload stays focused (default 'all')"),
+    },
+  },
+  ({ sport, focus = "all" }) =>
+    respond(async () => {
+      if (sport === "nfl") {
+        const r = await getNflAngles();
+        if (focus === "three_scorer_teams") return { week: r.week, games_cached: r.gamesCached, three_scorer_teams: r.threeScorerTeams };
+        if (focus === "two_by_two_shootouts") return { week: r.week, games_cached: r.gamesCached, two_by_two_shootouts: r.twoByTwoShootouts };
+        if (focus === "te_td") return { week: r.week, te_td_board: r.teTdBoard };
+        if (focus === "multi_td") return { week: r.week, multi_td_hunters: r.multiTdHunters };
+        if (focus === "first_td") return { week: r.week, first_td_radar: r.firstTdRadar };
+        if (focus === "hot") return { week: r.week, hot_players: r.hotPlayers };
+        return {
+          week: r.week,
+          games_cached: r.gamesCached,
+          three_scorer_teams: r.threeScorerTeams.slice(0, 8),
+          two_by_two_shootouts: r.twoByTwoShootouts.slice(0, 8),
+          te_td_targets: r.teTdBoard.targets.slice(0, 8),
+          multi_td_hunters: r.multiTdHunters.slice(0, 8),
+          first_td_players: r.firstTdRadar.players.slice(0, 8),
+          hot_players: r.hotPlayers.slice(0, 8),
+          stats_url: `${BOARD_URL}/stats`,
+        };
+      }
+      const r = await getNbaAngles();
+      if (focus === "dd_td") {
+        return {
+          slate_date: r.slateDate,
+          triple_double_radar: r.tripleDoubleRadar.slice(0, 12),
+          double_double_radar: r.doubleDoubleRadar.slice(0, 12),
+        };
+      }
+      if (focus === "hot") return { slate_date: r.slateDate, hot_players: r.hotPlayers.slice(0, 14) };
+      return {
+        slate_date: r.slateDate,
+        tonight_games: r.tonightGamesCount,
+        triple_double_radar: r.tripleDoubleRadar.slice(0, 8),
+        double_double_radar: r.doubleDoubleRadar.slice(0, 8),
+        hot_players: r.hotPlayers.slice(0, 10),
+        tonight_matchups: r.tonightMatchups,
+        stats_url: `${BOARD_URL}/stats`,
+      };
+    }),
+);
+
+server.registerTool(
+  "get_targets",
+  {
+    description:
+      "Read the user's active pinned game-day targets (players, 3-TD team stacks, or 2+2 shootout games) saved mid-week from the UI or MCP. Check this first when building a slip so you start from what the user has been eyeing.",
+    inputSchema: {
+      sport: sportInput.optional().describe("nfl or nba; omit for both"),
+    },
+  },
+  ({ sport }) =>
+    respond(async () => ({
+      targets: await listTargets(sport),
+      watchlist_url: `${BOARD_URL}/watchlist`,
+    })),
+);
+
+server.registerTool(
+  "update_targets",
+  {
+    description:
+      "Pin new game-day targets (a player, a team for a 3-TD stack, or a game for a 2+2 shootout) or archive target ids that are no longer needed.",
+    inputSchema: {
+      add: z
+        .array(
+          z.object({
+            sport: sportInput,
+            kind: z.enum(["player", "team", "game"]),
+            strategy: z.string().optional().describe("e.g. 'same_team_3_td', 'same_game_2x2_td', 'te_td', 'dd_td', 'prop'"),
+            athlete_id: z.string().optional(),
+            player_name: z.string().optional(),
+            team: z.string().optional(),
+            opponent: z.string().optional(),
+            event_id: z.string().optional(),
+            game_label: z.string().optional(),
+            market: z.string().optional(),
+            direction: z.enum(["over", "under"]).optional(),
+            note: z.string().optional(),
+          }),
+        )
+        .max(25)
+        .optional(),
+      archive_ids: z.array(z.string()).max(50).optional().describe("Target ids to archive"),
+    },
+  },
+  ({ add = [], archive_ids = [] }) =>
+    respond(async () => {
+      const added = [];
+      for (const item of add) {
+        const saved = await addTarget({
+          sport: item.sport,
+          kind: item.kind as TargetKind,
+          strategy: item.strategy ?? null,
+          athlete_id: item.athlete_id ?? null,
+          player_name: item.player_name ?? null,
+          team_abbr: item.team ? item.team.toUpperCase() : null,
+          opponent_abbr: item.opponent ? item.opponent.toUpperCase() : null,
+          event_id: item.event_id ?? null,
+          game_label: item.game_label ?? null,
+          market: item.market ?? null,
+          direction: item.direction ?? null,
+          note: item.note ?? null,
+        });
+        added.push(saved);
+      }
+      const archived = await archiveTargets(archive_ids);
+      return { saved: true, added: added.length, archived, targets: await listTargets(), watchlist_url: `${BOARD_URL}/watchlist` };
+    }),
+);
+
+server.registerTool(
+  "save_research_card",
+  {
+    description:
+      "Publish a structured mid-week research card into the app's Stats → Lab tab so the user can visually explore an angle, compare metrics, and 1-click pin candidates to their game-day targets.",
+    inputSchema: {
+      sport: z.enum(["nfl", "nba", "all"]),
+      title: z.string().describe("Short headline, e.g. 'Week 16: Top 3-Scorer Team Stacks'"),
+      thesis: z.string().describe("2–4 sentence summary of the angle or finding"),
+      strategy: z.string().optional().describe("Optional strategy tag, e.g. 'same_team_3_td', 'same_game_2x2_td', 'parlay_review'"),
+      metrics: z
+        .array(
+          z.object({
+            label: z.string(),
+            value: z.string(),
+            tone: z.enum(["hit", "miss", "neutral"]).optional(),
+          }),
+        )
+        .max(6)
+        .optional(),
+      columns: z
+        .array(
+          z.object({
+            key: z.string(),
+            label: z.string(),
+            align: z.enum(["left", "right"]).optional(),
+          }),
+        )
+        .max(8)
+        .optional(),
+      rows: z.array(z.record(z.string(), z.union([z.string(), z.number(), z.null()]))).max(20).optional(),
+      candidates: z
+        .array(
+          z.object({
+            sport: sportInput,
+            kind: z.enum(["player", "team", "game"]),
+            label: z.string(),
+            sub: z.string().optional(),
+            strategy: z.string().optional(),
+            athleteId: z.string().optional(),
+            playerName: z.string().optional(),
+            team: z.string().optional(),
+            opponent: z.string().optional(),
+            eventId: z.string().optional(),
+            gameLabel: z.string().optional(),
+            market: z.string().optional(),
+            direction: z.enum(["over", "under"]).optional(),
+            note: z.string().optional(),
+          }),
+        )
+        .max(12)
+        .optional(),
+      sources: z
+        .array(z.object({ title: z.string(), url: z.string().url() }))
+        .max(10)
+        .optional(),
+      pinned: z.boolean().optional(),
+    },
+  },
+  ({ sport, title, thesis, strategy, metrics = [], columns = [], rows = [], candidates = [], sources = [], pinned = false }) =>
+    respond(async () => {
+      const card = await saveResearchCard({
+        sport,
+        title,
+        thesis,
+        strategy: strategy ?? null,
+        metrics,
+        columns,
+        rows,
+        candidates,
+        sources,
+        model: connectedModel(),
+        pinned,
+      });
+      return { saved: true, card_id: card.id, lab_url: `${BOARD_URL}/stats` };
+    }),
+);
+
+server.registerTool(
+  "list_research_cards",
+  {
+    description: "List active research cards currently shown in the Stats → Lab tab.",
+    inputSchema: { sport: z.enum(["nfl", "nba", "all"]).optional() },
+  },
+  ({ sport = "all" }) =>
+    respond(async () => ({
+      cards: await listResearchCards(sport),
+      lab_url: `${BOARD_URL}/stats`,
+    })),
+);
+
+server.registerTool(
+  "archive_research_card",
+  {
+    description: "Archive a research card so it no longer appears in the Stats → Lab tab.",
+    inputSchema: { id: z.string().describe("Research card id from list_research_cards") },
+  },
+  ({ id }) =>
+    respond(async () => {
+      await archiveResearchCard(id);
+      return { archived: true, id };
+    }),
+);
 
 await server.connect(new StdioServerTransport());

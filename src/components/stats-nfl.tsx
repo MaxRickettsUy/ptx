@@ -3,10 +3,20 @@
 import { useState } from "react";
 import { DefenseTable } from "@/components/defense-table";
 import { PlayerLink } from "@/components/player-link";
+import { PersonalRecordBadge, PinTargetButton, PlayerListButtons } from "@/components/quick-actions";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
-import type { NflAnglesReport } from "@/lib/nfl-angles";
+import type { TargetRow } from "@/lib/db";
+import type { NflAnglesReport, TdStackCandidate } from "@/lib/nfl-angles";
+import type { PersonalEdgeLookup } from "@/lib/parlay-stats";
 import { cn } from "@/lib/utils";
+
+export type NflAnglesViewData = NflAnglesReport & {
+  personalEdges?: PersonalEdgeLookup;
+  targets?: TargetRow[];
+  watchlistIds?: string[];
+  blacklistIds?: string[];
+};
 
 const pct = (n: number) => `${Math.round(n * 100)}%`;
 const initials = (name: string) =>
@@ -42,19 +52,47 @@ function injuryBadge(status: string | undefined) {
   );
 }
 
-type TdMode = "te" | "multi" | "first";
+function formatSpread(spread: number | null): string {
+  if (spread === null) return "–";
+  if (spread === 0) return "PK";
+  return spread > 0 ? `+${spread}` : `${spread}`;
+}
 
-export function NflStatsView({ data }: { data: NflAnglesReport }) {
-  const [tdMode, setTdMode] = useState<TdMode>("te");
+type TdMode = "stack3" | "shootout2x2" | "te" | "multi" | "first";
+
+export function NflStatsView({ data }: { data: NflAnglesViewData }) {
+  const [tdMode, setTdMode] = useState<TdMode>("stack3");
+  const edges = data.personalEdges?.players ?? {};
+  const tdMarketEdge = data.personalEdges?.markets?.["nfl:touchdowns"];
+  const watchSet = new Set(data.watchlistIds ?? []);
+  const blockSet = new Set(data.blacklistIds ?? []);
+  const targets = data.targets ?? [];
+
+  const isPlayerPinned = (athleteId: string, strategy?: string) =>
+    targets.some((t) => t.kind === "player" && t.athlete_id === athleteId && (!strategy || t.strategy === strategy));
+  const isTeamPinned = (team: string, strategy: string) =>
+    targets.some((t) => t.kind === "team" && t.team_abbr === team && t.strategy === strategy);
+  const isGamePinned = (eventId: string, strategy: string) =>
+    targets.some((t) => t.kind === "game" && t.event_id === eventId && t.strategy === strategy);
 
   return (
     <div className="space-y-12">
-      <div className="rounded-xl border bg-card px-4 py-3 type-caption text-muted-foreground">
-        NFL <span className="font-medium text-foreground">Week {data.week}</span> angles · built from{" "}
-        <span className="tabular-nums">{data.gamesCached}</span> final games through Week {data.throughWeek}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card px-4 py-3 type-caption text-muted-foreground">
+        <span>
+          NFL <span className="font-medium text-foreground">Week {data.week}</span> angles · built from{" "}
+          <span className="tabular-nums">{data.gamesCached}</span> final games through Week {data.throughWeek}
+        </span>
+        {tdMarketEdge && tdMarketEdge.legs > 0 && (
+          <span className="type-fine tabular-nums">
+            Your anytime TD legs:{" "}
+            <span className={cn("font-semibold", tdMarketEdge.hitRate >= 0.5 ? "text-hit" : "text-miss")}>
+              {tdMarketEdge.hits}/{tdMarketEdge.legs} ({pct(tdMarketEdge.hitRate)})
+            </span>
+          </span>
+        )}
       </div>
 
-      {/* 1. TD Central (All-TE TDs / Multi-TDs / First TD) */}
+      {/* 1. TD Central */}
       <section aria-labelledby="nfl-td-heading">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
@@ -62,14 +100,23 @@ export function NflStatsView({ data }: { data: NflAnglesReport }) {
               TD central
             </h2>
             <p className="mt-1 max-w-2xl type-caption text-muted-foreground">
-              {tdMode === "te" && "This week's best tight end touchdown matchups—combining defenses bleeding TE TDs with each TE's scoring rate and L4 targets."}
-              {tdMode === "multi" && "Players playing this week with proven 2+ TD ceilings, recent TD streaks, and soft red-zone matchups."}
-              {tdMode === "first" && "Fast-starting teams that score the game's first TD most often and players who already have multiple first-TD cashes."}
+              {tdMode === "stack3" &&
+                "For 'same team, 3 anytime TDs': offenses that spread touchdowns across 3+ distinct scorers, ranked with implied points and opponent 3+ allowed rate."}
+              {tdMode === "shootout2x2" &&
+                "For 'same game, 2 TDs each team': high-total, tight-spread matchups where both sides regularly produce 2+ distinct TD scorers."}
+              {tdMode === "te" &&
+                "This week's best tight end touchdown matchups—combining defenses bleeding TE TDs with each TE's scoring rate and L4 targets."}
+              {tdMode === "multi" &&
+                "Players playing this week with proven 2+ TD ceilings, recent TD streaks, and soft red-zone matchups."}
+              {tdMode === "first" &&
+                "Fast-starting teams that score the game's first TD most often and players who already have multiple first-TD cashes."}
             </p>
           </div>
           <div role="group" aria-label="TD angle" className="flex flex-wrap items-center gap-1 rounded-full border bg-card p-1 type-caption">
             {(
               [
+                ["stack3", "3-Scorer Teams"],
+                ["shootout2x2", "2+2 Shootouts"],
                 ["te", "All-TE TDs"],
                 ["multi", "2+ / Multi-TD"],
                 ["first", "First TD"],
@@ -91,6 +138,193 @@ export function NflStatsView({ data }: { data: NflAnglesReport }) {
           </div>
         </div>
 
+        {/* Same-team, 3 anytime TDs */}
+        {tdMode === "stack3" && (
+          <div className="mt-4 grid gap-4 lg:grid-cols-2">
+            {(data.threeScorerTeams ?? []).map((t) => (
+              <article key={t.team} className="rounded-xl border bg-card p-4">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex items-center gap-2.5">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={`/team-logos/nfl/${t.team.toLowerCase()}.png`}
+                      alt=""
+                      width={32}
+                      height={32}
+                      onError={(e) => (e.currentTarget.hidden = true)}
+                      className="size-8 shrink-0 object-contain"
+                    />
+                    <div>
+                      <h3 className="font-heading type-tagline font-semibold">
+                        {t.team}{" "}
+                        <span className="font-sans type-caption font-normal text-muted-foreground">vs {t.opponent}</span>
+                      </h3>
+                      <p className="type-fine text-muted-foreground tabular-nums">
+                        {t.impliedPts !== null ? `Implied ${t.impliedPts} pts` : t.gameLabel}
+                        {t.overUnder !== null && ` · O/U ${t.overUnder}`}
+                        {t.spread !== null && ` · ${t.team} ${formatSpread(t.spread)}`}
+                      </p>
+                    </div>
+                  </div>
+                  <PinTargetButton
+                    pinned={isTeamPinned(t.team, "same_team_3_td")}
+                    label="Pin 3-TD team"
+                    payload={{
+                      sport: "nfl",
+                      kind: "team",
+                      strategy: "same_team_3_td",
+                      team: t.team,
+                      opponent: t.opponent,
+                      eventId: t.eventId,
+                      gameLabel: t.gameLabel,
+                      market: "touchdowns",
+                      direction: "over",
+                      note: `3+ scorers in ${t.threePlusGames}/${t.games} (${pct(t.threePlusRate)}), implied ${t.impliedPts ?? "?"} pts vs ${t.opponent}`,
+                    }}
+                  />
+                </div>
+
+                <dl className="mt-3 grid grid-cols-3 gap-2 rounded-lg bg-background/60 p-2.5 type-fine tabular-nums">
+                  <div>
+                    <dt className="text-muted-foreground">Team 3+ scorers</dt>
+                    <dd className={cn("mt-0.5 font-semibold", t.threePlusRate >= 0.4 && "text-hit")}>
+                      {pct(t.threePlusRate)}{" "}
+                      <span className="font-normal text-muted-foreground">
+                        ({t.threePlusGames}/{t.games} · L4: {t.l4ThreePlusGames})
+                      </span>
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-muted-foreground">{t.opponent} allows 3+</dt>
+                    <dd className={cn("mt-0.5 font-semibold", t.oppThreePlusAllowedRate >= 0.35 && "text-hit")}>
+                      {pct(t.oppThreePlusAllowedRate)}{" "}
+                      <span className="font-normal text-muted-foreground">
+                        ({t.oppThreePlusAllowed}/{t.oppGames})
+                      </span>
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-muted-foreground">Avg distinct / g</dt>
+                    <dd className="mt-0.5 font-semibold">
+                      {t.avgDistinctScorers}{" "}
+                      <span className="font-normal text-muted-foreground">vs {t.oppAvgDistinctAllowed}</span>
+                    </dd>
+                  </div>
+                </dl>
+
+                <ul className="mt-3 divide-y border-t">
+                  {t.candidates.map((c) => (
+                    <StackCandidateRow
+                      key={c.athleteId}
+                      c={c}
+                      opponent={t.opponent}
+                      eventId={t.eventId}
+                      gameLabel={t.gameLabel}
+                      strategy="same_team_3_td"
+                      record={edges[`nfl:${c.athleteId}`]}
+                      pinned={isPlayerPinned(c.athleteId, "same_team_3_td")}
+                      onWatchlist={watchSet.has(c.athleteId)}
+                      onBlacklist={blockSet.has(c.athleteId)}
+                    />
+                  ))}
+                </ul>
+              </article>
+            ))}
+          </div>
+        )}
+
+        {/* Same-game, 2 TDs each team */}
+        {tdMode === "shootout2x2" && (
+          <div className="mt-4 grid gap-4">
+            {(data.twoByTwoShootouts ?? []).map((g) => (
+              <article key={g.eventId} className="rounded-xl border bg-card p-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h3 className="font-heading type-tagline font-semibold">{g.label}</h3>
+                    <p className="type-fine text-muted-foreground tabular-nums">
+                      {g.overUnder !== null ? `O/U ${g.overUnder}` : "No line"}
+                      {g.spread !== null && ` · ${g.home.abbr} ${formatSpread(g.spread)}`}
+                      {g.away.impliedPts !== null &&
+                        g.home.impliedPts !== null &&
+                        ` · Implied ${g.away.abbr} ${g.away.impliedPts} – ${g.home.abbr} ${g.home.impliedPts}`}
+                    </p>
+                  </div>
+                  <PinTargetButton
+                    pinned={isGamePinned(g.eventId, "same_game_2x2_td")}
+                    label="Pin 2+2 game"
+                    payload={{
+                      sport: "nfl",
+                      kind: "game",
+                      strategy: "same_game_2x2_td",
+                      team: g.away.abbr,
+                      opponent: g.home.abbr,
+                      eventId: g.eventId,
+                      gameLabel: g.label,
+                      market: "touchdowns",
+                      direction: "over",
+                      note: `O/U ${g.overUnder ?? "?"}, spread ${formatSpread(g.spread)}; 2+ rates ${g.away.abbr} ${pct(g.away.twoPlusRate)} / ${g.home.abbr} ${pct(g.home.twoPlusRate)}`,
+                    }}
+                  />
+                </div>
+
+                <div className="mt-3 grid gap-4 lg:grid-cols-2">
+                  {[
+                    { side: g.away, opp: g.home.abbr },
+                    { side: g.home, opp: g.away.abbr },
+                  ].map(({ side, opp }) => (
+                    <div key={side.abbr} className="rounded-lg border bg-background/50 p-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src={`/team-logos/nfl/${side.abbr.toLowerCase()}.png`}
+                            alt=""
+                            width={22}
+                            height={22}
+                            onError={(e) => (e.currentTarget.hidden = true)}
+                            className="size-5.5 object-contain"
+                          />
+                          <span className="type-caption font-semibold">{side.abbr}</span>
+                          {side.impliedPts !== null && (
+                            <span className="type-fine text-muted-foreground tabular-nums">({side.impliedPts} imp)</span>
+                          )}
+                        </div>
+                        <span className="type-fine text-muted-foreground tabular-nums">
+                          2+ TDs:{" "}
+                          <span className={cn("font-semibold", side.twoPlusRate >= 0.6 && "text-hit")}>
+                            {pct(side.twoPlusRate)}
+                          </span>{" "}
+                          · {opp} allows 2+:{" "}
+                          <span className={cn("font-semibold", side.oppTwoPlusAllowedRate >= 0.6 && "text-hit")}>
+                            {pct(side.oppTwoPlusAllowedRate)}
+                          </span>
+                        </span>
+                      </div>
+
+                      <ul className="mt-2 divide-y border-t">
+                        {side.candidates.map((c) => (
+                          <StackCandidateRow
+                            key={c.athleteId}
+                            c={c}
+                            opponent={opp}
+                            eventId={g.eventId}
+                            gameLabel={g.label}
+                            strategy="same_game_2x2_td"
+                            record={edges[`nfl:${c.athleteId}`]}
+                            pinned={isPlayerPinned(c.athleteId, "same_game_2x2_td")}
+                            onWatchlist={watchSet.has(c.athleteId)}
+                            onBlacklist={blockSet.has(c.athleteId)}
+                          />
+                        ))}
+                      </ul>
+                    </div>
+                  ))}
+                </div>
+              </article>
+            ))}
+          </div>
+        )}
+
         {/* All-TE TD View */}
         {tdMode === "te" && (
           <div className="mt-4 space-y-6">
@@ -106,6 +340,7 @@ export function NflStatsView({ data }: { data: NflAnglesReport }) {
                     <th className="px-3 py-2 text-right font-normal">Tgt/g (L4)</th>
                     <th className="px-3 py-2 text-right font-normal">Opp TE TD/g</th>
                     <th className="px-3 py-2 text-right font-normal">Imp pts</th>
+                    <th className="px-3 py-2 text-right font-normal">Action</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -123,6 +358,7 @@ export function NflStatsView({ data }: { data: NflAnglesReport }) {
                             </span>
                             <span className="type-fine text-muted-foreground">{t.team}</span>
                             {injuryBadge(t.injury?.status)}
+                            <PersonalRecordBadge record={edges[`nfl:${t.athleteId}`]} />
                           </div>
                         </div>
                       </td>
@@ -143,6 +379,25 @@ export function NflStatsView({ data }: { data: NflAnglesReport }) {
                         {t.oppTeTdPerGame !== null ? `${t.oppTeTdPerGame} (#${t.oppTeTdRank})` : "–"}
                       </td>
                       <td className="px-3 py-2.5 text-right">{t.impliedPts ?? "–"}</td>
+                      <td className="px-3 py-2.5 text-right">
+                        <PinTargetButton
+                          compact
+                          pinned={isPlayerPinned(t.athleteId, "te_td")}
+                          payload={{
+                            sport: "nfl",
+                            kind: "player",
+                            strategy: "te_td",
+                            athleteId: t.athleteId,
+                            playerName: t.name,
+                            team: t.team,
+                            opponent: t.opponent,
+                            gameLabel: t.gameLabel,
+                            market: "touchdowns",
+                            direction: "over",
+                            note: `TE TD vs ${t.opponent} (#${t.oppTeTdRank ?? "?"} TE TD def), ${t.l4Tds} L4 TDs`,
+                          }}
+                        />
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -192,6 +447,7 @@ export function NflStatsView({ data }: { data: NflAnglesReport }) {
                   <th className="px-3 py-2 text-right font-normal">TD Game %</th>
                   <th className="px-3 py-2 text-right font-normal">Opp TD rank</th>
                   <th className="px-3 py-2 text-right font-normal">Imp pts</th>
+                  <th className="px-3 py-2 text-right font-normal">Action</th>
                 </tr>
               </thead>
               <tbody>
@@ -211,6 +467,7 @@ export function NflStatsView({ data }: { data: NflAnglesReport }) {
                             {p.position} · {p.team}
                           </span>
                           {injuryBadge(p.injury?.status)}
+                          <PersonalRecordBadge record={edges[`nfl:${p.athleteId}`]} />
                         </div>
                       </div>
                     </td>
@@ -236,6 +493,25 @@ export function NflStatsView({ data }: { data: NflAnglesReport }) {
                       {p.oppPosTdRank ? `#${p.oppPosTdRank} (${p.oppPosTdPerGame}/g)` : "–"}
                     </td>
                     <td className="px-3 py-2.5 text-right">{p.impliedPts ?? "–"}</td>
+                    <td className="px-3 py-2.5 text-right">
+                      <PinTargetButton
+                        compact
+                        pinned={isPlayerPinned(p.athleteId, "multi_td")}
+                        payload={{
+                          sport: "nfl",
+                          kind: "player",
+                          strategy: "multi_td",
+                          athleteId: p.athleteId,
+                          playerName: p.name,
+                          team: p.team,
+                          opponent: p.opponent,
+                          gameLabel: p.gameLabel,
+                          market: "touchdowns",
+                          direction: "over",
+                          note: `${p.multiTdGames} multi-TD games, ${p.l4Tds} L4 TDs vs ${p.opponent}`,
+                        }}
+                      />
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -295,7 +571,7 @@ export function NflStatsView({ data }: { data: NflAnglesReport }) {
                     <th className="px-3 py-2 text-right font-normal">1st TDs</th>
                     <th className="px-3 py-2 text-right font-normal">Total TDs</th>
                     <th className="px-3 py-2 text-left font-normal">Matchup</th>
-                    <th className="px-3 py-2 text-right font-normal">Imp</th>
+                    <th className="px-3 py-2 text-right font-normal">Pin</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -315,13 +591,32 @@ export function NflStatsView({ data }: { data: NflAnglesReport }) {
                               {p.position} · {p.team}
                             </span>
                             {injuryBadge(p.injury?.status)}
+                            <PersonalRecordBadge record={edges[`nfl:${p.athleteId}`]} />
                           </div>
                         </div>
                       </td>
                       <td className={cn("px-3 py-2 text-right font-semibold", p.firstTds >= 2 && "text-hit")}>{p.firstTds}</td>
                       <td className="px-3 py-2 text-right text-muted-foreground">{p.totalTds}</td>
                       <td className="px-3 py-2 whitespace-nowrap text-muted-foreground">vs {p.opponent}</td>
-                      <td className="px-3 py-2 text-right">{p.impliedPts ?? "–"}</td>
+                      <td className="px-3 py-2 text-right">
+                        <PinTargetButton
+                          compact
+                          pinned={isPlayerPinned(p.athleteId, "first_td")}
+                          payload={{
+                            sport: "nfl",
+                            kind: "player",
+                            strategy: "first_td",
+                            athleteId: p.athleteId,
+                            playerName: p.name,
+                            team: p.team,
+                            opponent: p.opponent,
+                            gameLabel: p.gameLabel,
+                            market: "first_touchdown",
+                            direction: "over",
+                            note: `${p.firstTds} first TDs this season vs ${p.opponent}`,
+                          }}
+                        />
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -342,7 +637,7 @@ export function NflStatsView({ data }: { data: NflAnglesReport }) {
 
         <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {data.hotPlayers.map((p) => (
-            <article key={`${p.athleteId}-${p.metric}`} className="rounded-xl border bg-card p-4">
+            <article key={`${p.athleteId}-${p.metric}`} className="flex flex-col rounded-xl border bg-card p-4">
               <div className="flex items-center gap-2.5">
                 <Avatar size="sm" className="bg-muted">
                   {p.headshot && <AvatarImage src={p.headshot} alt="" />}
@@ -372,7 +667,37 @@ export function NflStatsView({ data }: { data: NflAnglesReport }) {
                 <span>L4: {p.l4Values.join(" · ")}</span>
                 {p.oppPosRank && <span className={cn("font-medium", rankTone(p.oppPosRank))}>#{p.oppPosRank} opp</span>}
               </div>
-              {p.injury && <div className="mt-2">{injuryBadge(p.injury.status)}</div>}
+              <div className="mt-auto flex flex-wrap items-center justify-between gap-2 pt-3">
+                <div className="flex flex-wrap items-center gap-1">
+                  {injuryBadge(p.injury?.status)}
+                  <PersonalRecordBadge record={edges[`nfl:${p.athleteId}`]} />
+                </div>
+                <PinTargetButton
+                  compact
+                  label="Pin"
+                  pinned={isPlayerPinned(p.athleteId)}
+                  payload={{
+                    sport: "nfl",
+                    kind: "player",
+                    strategy: p.metric === "TDs" ? "multi_td" : "prop",
+                    athleteId: p.athleteId,
+                    playerName: p.name,
+                    team: p.team,
+                    opponent: p.opponent,
+                    gameLabel: p.gameLabel,
+                    market:
+                      p.metric === "TDs"
+                        ? "touchdowns"
+                        : p.metric === "Rush yds"
+                          ? "rushing_yards"
+                          : p.metric === "Rec yds"
+                            ? "receiving_yards"
+                            : "receptions",
+                    direction: "over",
+                    note: `${p.metric} L4 avg ${p.l4Avg} (+${p.delta} vs season) vs ${p.opponent}`,
+                  }}
+                />
+              </div>
             </article>
           ))}
         </div>
@@ -423,5 +748,88 @@ export function NflStatsView({ data }: { data: NflAnglesReport }) {
       {/* 4. Full Defense vs Position Table */}
       <DefenseTable />
     </div>
+  );
+}
+
+function StackCandidateRow({
+  c,
+  opponent,
+  eventId,
+  gameLabel,
+  strategy,
+  record,
+  pinned,
+  onWatchlist,
+  onBlacklist,
+}: {
+  c: TdStackCandidate;
+  opponent: string;
+  eventId: string;
+  gameLabel: string;
+  strategy: "same_team_3_td" | "same_game_2x2_td";
+  record?: { hits: number; losses: number; legs: number; hitRate: number };
+  pinned: boolean;
+  onWatchlist: boolean;
+  onBlacklist: boolean;
+}) {
+  return (
+    <li className="flex items-center justify-between gap-2 py-2 type-fine tabular-nums">
+      <div className="flex min-w-0 items-center gap-2">
+        <Avatar size="sm" className="bg-muted">
+          {c.headshot && <AvatarImage src={c.headshot} alt="" />}
+          <AvatarFallback className="font-semibold">{initials(c.name)}</AvatarFallback>
+        </Avatar>
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <PlayerLink href={c.espnUrl} className="truncate font-semibold text-foreground">
+              {c.name}
+            </PlayerLink>
+            <span className="text-muted-foreground">{c.position}</span>
+            {injuryBadge(c.injury?.status)}
+            <PersonalRecordBadge record={record} />
+          </div>
+          <p className="text-muted-foreground">
+            {c.totalTds} TD ({pct(c.tdRate)} gms) · L4: {c.l4Tds}
+            {c.oppPosTdRank && (
+              <span className={cn("ml-1.5 font-medium", rankTone(c.oppPosTdRank))}>
+                #{c.oppPosTdRank} vs {c.position}
+              </span>
+            )}
+          </p>
+        </div>
+      </div>
+
+      <div className="flex shrink-0 items-center gap-1">
+        <PlayerListButtons
+          player={{
+            sport: "nfl",
+            athleteId: c.athleteId,
+            playerName: c.name,
+            team: c.team,
+            position: c.position,
+          }}
+          onWatchlist={onWatchlist}
+          onBlacklist={onBlacklist}
+        />
+        <PinTargetButton
+          compact
+          pinned={pinned}
+          payload={{
+            sport: "nfl",
+            kind: "player",
+            strategy,
+            athleteId: c.athleteId,
+            playerName: c.name,
+            team: c.team,
+            opponent,
+            eventId,
+            gameLabel,
+            market: "touchdowns",
+            direction: "over",
+            note: `${c.totalTds} TDs (${pct(c.tdRate)} gms), L4: ${c.l4Tds} vs ${opponent}`,
+          }}
+        />
+      </div>
+    </li>
   );
 }

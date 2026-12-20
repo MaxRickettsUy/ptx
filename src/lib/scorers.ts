@@ -198,3 +198,19 @@ export async function getFirstTdScorers(games: ScoreGame[]): Promise<Record<stri
   );
   return Object.fromEntries(entries.filter((e) => e !== null));
 }
+
+/** Distinct rushing/receiving TD scorer count per (eventId -> teamAbbr -> count). */
+export function distinctScorersByGame(
+  games: { id: string; label: string; away: { abbr: string }; home: { abbr: string } }[],
+  scorers: TdScorer[],
+): Record<string, Record<string, number>> {
+  const byLabel = new Map(games.map((g) => [g.label, g]));
+  const out: Record<string, Record<string, number>> = {};
+  for (const s of scorers) {
+    const g = byLabel.get(s.game);
+    if (!g) continue;
+    out[g.id] ??= { [g.away.abbr]: 0, [g.home.abbr]: 0 };
+    out[g.id][s.team] = (out[g.id][s.team] ?? 0) + 1;
+  }
+  return out;
+}

@@ -1,4 +1,4 @@
-import { listParlays, modelOf, type LegRow, type ParlayRow } from "./db";
+import { listNflPlayerGames, listParlays, modelOf, type LegRow, type ParlayRow } from "./db";
 import { headshotUrl, playerUrl } from "./espn";
 import { impliedPayout } from "./odds";
 import { STATS, isStatKey, type Sport } from "./stats";
@@ -18,6 +18,71 @@ export type MarketStat = {
   overHits: number;
   underLegs: number;
   underHits: number;
+  /** Signed average margin vs. the line on numeric settled legs (+ beat, - missed). */
+  avgMargin: number | null;
+  /** Average miss distance on lost numeric legs (line >= 1.5). */
+  avgMissBy: number | null;
+  nearMisses: number;
+  numericLosses: number;
+};
+
+export type KillerStat = {
+  key: string;
+  label: string;
+  sport: Sport;
+  count: number;
+};
+
+export type TimelinePoint = {
+  date: string;
+  slips: number;
+  won: number;
+  lost: number;
+  legs: number;
+  hitLegs: number;
+  dayProfit: number;
+  cumProfit: number;
+  cumHitRate: number | null;
+};
+
+export type TdStackSlipDiag = {
+  id: string;
+  name: string;
+  createdAt: string;
+  isMock: boolean;
+  outcome: "won" | "lost" | "push";
+  hits: number;
+  legs: number;
+  gameLabel: string;
+  /** Team(s) targeted; single team for 3-same-team, two teams for 2+2 shootout. */
+  teams: string[];
+  /** Distinct rush/rec TD scorers actually produced by the targeted team(s) in that game, when cached. */
+  actualDistinctScorers: Record<string, number> | null;
+  diagnosis: "won" | "player_selection" | "game_environment" | "unknown";
+  missedPlayers: string[];
+};
+
+export type TdStackStrategyReport = {
+  key: "same_team_3_td" | "same_game_2x2_td";
+  label: string;
+  slips: number;
+  won: number;
+  lost: number;
+  nearMissSlips: number;
+  legs: number;
+  hitLegs: number;
+  legHitRate: number | null;
+  playerSelectionMisses: number;
+  gameEnvironmentMisses: number;
+  byPosition: { position: string; hits: number; losses: number; hitRate: number | null }[];
+  recent: TdStackSlipDiag[];
+};
+
+export type PersonalEdgeLookup = {
+  /** Keyed by `${sport}:${athleteId}` */
+  players: Record<string, { hits: number; losses: number; legs: number; hitRate: number }>;
+  /** Keyed by `${sport}:${stat}` */
+  markets: Record<string, { hits: number; losses: number; legs: number; hitRate: number }>;
 };
 
 export type PlayerEdge = {
@@ -85,6 +150,20 @@ export type MyParlaysReport = {
   markets: MarketStat[];
   bySize: BucketStat[];
   byBuilder: BucketStat[];
+  realVsMock: { real: BucketStat; mock: BucketStat };
+  oneLegKillers: {
+    oneLegAwaySlips: number;
+    lostMultiLegSlips: number;
+    byMarket: KillerStat[];
+    byPlayer: KillerStat[];
+  };
+  marginSummary: {
+    nearMisses: number;
+    numericLosses: number;
+    nearMissRate: number | null;
+  };
+  timeline: TimelinePoint[];
+  tdStacks: TdStackStrategyReport[];
   mvps: PlayerEdge[];
   traps: PlayerEdge[];
   recentWins: RecentWin[];
@@ -132,17 +211,139 @@ function sizeBucket(legCount: number): string {
 const SIZE_ORDER = ["1–2 legs", "3 legs", "4 legs", "5+ legs"];
 const BUILDER_ORDER = ["You", "Co-built", "Claude", "ChatGPT", "Other"];
 
+const round1 = (n: number) => Math.round(n * 10) / 10;
+
+function legMargin(leg: LegRow): number | null {
+  if (leg.final_value === null) return null;
+  const val = Number(leg.final_value);
+  const line = Number(leg.line);
+  if (!Number.isFinite(val) || !Number.isFinite(line)) return null;
+  return leg.direction === "over" ? val - line : line - val;
+}
+
+/** True when a lost numeric prop leg (excluding binary 0.5 yes/no props) barely missed the line. */
+function isNearMiss(leg: LegRow, margin: number): boolean {
+  const line = Number(leg.line);
+  if (line < 1.5 || margin >= 0) return false;
+  const missBy = Math.abs(margin);
+  if (line < 10) return missBy <= 1.5;
+  return missBy <= Math.max(4, line * 0.12);
+}
+
+function classifyTdStack(
+  parlay: ParlayRow,
+): { key: "same_team_3_td" | "same_game_2x2_td"; eventId: string; gameLabel: string; teams: string[]; tdLegs: LegRow[] } | null {
+  const active = parlay.legs.filter((l) => l.voided_at === null);
+  const tdLegs = active.filter(
+    (l) => l.sport === "nfl" && l.stat === "touchdowns" && l.direction === "over" && Number(l.line) <= 0.5,
+  );
+  if (tdLegs.length < 3) return null;
+  const byEvent = new Map<string, LegRow[]>();
+  for (const leg of tdLegs) {
+    const arr = byEvent.get(leg.event_id) ?? [];
+    arr.push(leg);
+    byEvent.set(leg.event_id, arr);
+  }
+  for (const [eventId, eventLegs] of byEvent) {
+    const byTeam = new Map<string, LegRow[]>();
+    for (const leg of eventLegs) {
+      const team = leg.team_abbr ?? "UNK";
+      const arr = byTeam.get(team) ?? [];
+      arr.push(leg);
+      byTeam.set(team, arr);
+    }
+    // Same game, 2+ TDs on EACH team
+    const twoPlusTeams = [...byTeam.entries()].filter(([, list]) => list.length >= 2);
+    if (twoPlusTeams.length >= 2) {
+      return {
+        key: "same_game_2x2_td",
+        eventId,
+        gameLabel: eventLegs[0].game_label,
+        teams: twoPlusTeams.map(([team]) => team),
+        tdLegs: eventLegs,
+      };
+    }
+    // Same team, 3+ anytime TDs
+    const threeTeam = [...byTeam.entries()].find(([, list]) => list.length >= 3);
+    if (threeTeam) {
+      return {
+        key: "same_team_3_td",
+        eventId,
+        gameLabel: eventLegs[0].game_label,
+        teams: [threeTeam[0]],
+        tdLegs: threeTeam[1],
+      };
+    }
+  }
+  return null;
+}
+
+/** Lightweight personal win/loss lookup by player and market for overlaying onto Stats views. */
+export async function getPersonalEdges(sport?: Sport): Promise<PersonalEdgeLookup> {
+  const all = await listParlays();
+  const playerAgg = new Map<string, { hits: number; losses: number }>();
+  const marketAgg = new Map<string, { hits: number; losses: number }>();
+
+  for (const p of all) {
+    if (p.is_mock) continue;
+    for (const leg of p.legs) {
+      if (leg.voided_at !== null || (leg.result !== "hit" && leg.result !== "lost")) continue;
+      if (sport && leg.sport !== sport) continue;
+      const isHit = leg.result === "hit";
+      const pKey = `${leg.sport}:${leg.athlete_id}`;
+      const pe = playerAgg.get(pKey) ?? { hits: 0, losses: 0 };
+      if (isHit) pe.hits += 1;
+      else pe.losses += 1;
+      playerAgg.set(pKey, pe);
+
+      const mKey = `${leg.sport}:${leg.stat}`;
+      const me = marketAgg.get(mKey) ?? { hits: 0, losses: 0 };
+      if (isHit) me.hits += 1;
+      else me.losses += 1;
+      marketAgg.set(mKey, me);
+    }
+  }
+
+  const players: PersonalEdgeLookup["players"] = {};
+  for (const [k, v] of playerAgg) {
+    const legs = v.hits + v.losses;
+    players[k] = { ...v, legs, hitRate: Math.round((v.hits / legs) * 1000) / 1000 };
+  }
+  const markets: PersonalEdgeLookup["markets"] = {};
+  for (const [k, v] of marketAgg) {
+    const legs = v.hits + v.losses;
+    markets[k] = { ...v, legs, hitRate: Math.round((v.hits / legs) * 1000) / 1000 };
+  }
+  return { players, markets };
+}
+
 /** Personal betting performance computed directly from settled parlays and legs in Supabase. */
 export async function getMyParlaysReport(options: { sport?: SportFilter; includeMocks?: boolean } = {}): Promise<MyParlaysReport> {
   const sport: SportFilter = options.sport ?? "all";
   const includeMocks = options.includeMocks ?? false;
-  const all = await listParlays();
+  const [all, nflPlayerGames] = await Promise.all([
+    listParlays(),
+    listNflPlayerGames().catch(() => []),
+  ]);
 
-  const parlays = all.filter((p) => {
-    if (!includeMocks && p.is_mock) return false;
-    if (sport === "all") return true;
-    return p.legs.some((l) => l.sport === sport);
-  });
+  // Distinct rush/rec TD scorers per (event_id, team_abbr) for diagnosing NFL TD-stack slips.
+  const distinctByEventTeam = new Map<string, Set<string>>();
+  const cachedEvents = new Set<string>();
+  for (const row of nflPlayerGames) {
+    cachedEvents.add(row.event_id);
+    if (row.rush_td + row.rec_td >= 1) {
+      const k = `${row.event_id}:${row.team_abbr}`;
+      let set = distinctByEventTeam.get(k);
+      if (!set) {
+        set = new Set();
+        distinctByEventTeam.set(k, set);
+      }
+      set.add(row.athlete_id);
+    }
+  }
+
+  const sportParlays = all.filter((p) => sport === "all" || p.legs.some((l) => l.sport === sport));
+  const parlays = sportParlays.filter((p) => includeMocks || !p.is_mock);
 
   let settledSlips = 0;
   let openSlips = 0;
@@ -159,6 +360,8 @@ export async function getMyParlaysReport(options: { sport?: SportFilter; include
   let overHits = 0;
   let underLegs = 0;
   let underHits = 0;
+  let totalNearMisses = 0;
+  let totalNumericLosses = 0;
 
   type MutableBucket = {
     label: string;
@@ -172,7 +375,13 @@ export async function getMyParlaysReport(options: { sport?: SportFilter; include
   };
   const sizes = new Map<string, MutableBucket>();
   const builders = new Map<string, MutableBucket>();
-  const marketMap = new Map<string, MarketStat>();
+  const realBucket: MutableBucket = { label: "Real slips", slips: 0, won: 0, lost: 0, legs: 0, hitLegs: 0, wagered: 0, returned: 0 };
+  const mockBucket: MutableBucket = { label: "Mock / sandbox", slips: 0, won: 0, lost: 0, legs: 0, hitLegs: 0, wagered: 0, returned: 0 };
+
+  const marketMap = new Map<
+    string,
+    MarketStat & { marginSum: number; marginCount: number; missSum: number; missCount: number }
+  >();
   const playerMap = new Map<
     string,
     {
@@ -187,6 +396,85 @@ export async function getMyParlaysReport(options: { sport?: SportFilter; include
     }
   >();
   const recentWins: RecentWin[] = [];
+
+  // 1-leg-away killers
+  let oneLegAwaySlips = 0;
+  let lostMultiLegSlips = 0;
+  const killerMarkets = new Map<string, KillerStat>();
+  const killerPlayers = new Map<string, KillerStat>();
+
+  // Daily P/L & hit rate timeline
+  const byDay = new Map<string, { slips: number; won: number; lost: number; legs: number; hitLegs: number; profit: number }>();
+
+  // TD Stack diagnostics
+  type MutableStack = {
+    key: "same_team_3_td" | "same_game_2x2_td";
+    label: string;
+    slips: number;
+    won: number;
+    lost: number;
+    nearMissSlips: number;
+    legs: number;
+    hitLegs: number;
+    playerSelectionMisses: number;
+    gameEnvironmentMisses: number;
+    byPosition: Map<string, { hits: number; losses: number }>;
+    recent: TdStackSlipDiag[];
+  };
+  const stackMap = new Map<"same_team_3_td" | "same_game_2x2_td", MutableStack>([
+    [
+      "same_team_3_td",
+      {
+        key: "same_team_3_td",
+        label: "Same team, 3 anytime TDs",
+        slips: 0,
+        won: 0,
+        lost: 0,
+        nearMissSlips: 0,
+        legs: 0,
+        hitLegs: 0,
+        playerSelectionMisses: 0,
+        gameEnvironmentMisses: 0,
+        byPosition: new Map(),
+        recent: [],
+      },
+    ],
+    [
+      "same_game_2x2_td",
+      {
+        key: "same_game_2x2_td",
+        label: "Same game, 2 TDs each team",
+        slips: 0,
+        won: 0,
+        lost: 0,
+        nearMissSlips: 0,
+        legs: 0,
+        hitLegs: 0,
+        playerSelectionMisses: 0,
+        gameEnvironmentMisses: 0,
+        byPosition: new Map(),
+        recent: [],
+      },
+    ],
+  ]);
+
+  // Populate Real vs Mock comparison across all slips for the selected sport.
+  for (const parlay of sportParlays) {
+    const outcome = slipOutcome(parlay);
+    if (outcome === null) continue;
+    const bucket = parlay.is_mock ? mockBucket : realBucket;
+    const { wager, returned: ret } = slipFinances(parlay, outcome);
+    const decided = parlay.legs.filter(
+      (l) => l.voided_at === null && (sport === "all" || l.sport === sport) && (l.result === "hit" || l.result === "lost"),
+    );
+    bucket.slips += 1;
+    if (outcome === "won") bucket.won += 1;
+    if (outcome === "lost") bucket.lost += 1;
+    bucket.legs += decided.length;
+    bucket.hitLegs += decided.filter((l) => l.result === "hit").length;
+    bucket.wagered += wager;
+    bucket.returned += ret;
+  }
 
   const getBucket = (map: Map<string, MutableBucket>, label: string): MutableBucket => {
     let b = map.get(label);
@@ -234,6 +522,14 @@ export async function getMyParlaysReport(options: { sport?: SportFilter; include
         overHits: 0,
         underLegs: 0,
         underHits: 0,
+        avgMargin: null,
+        avgMissBy: null,
+        nearMisses: 0,
+        numericLosses: 0,
+        marginSum: 0,
+        marginCount: 0,
+        missSum: 0,
+        missCount: 0,
       };
       marketMap.set(mKey, m);
     }
@@ -249,6 +545,22 @@ export async function getMyParlaysReport(options: { sport?: SportFilter; include
       } else {
         m.underLegs += 1;
         if (isHit) m.underHits += 1;
+      }
+
+      const margin = legMargin(leg);
+      if (margin !== null && Number(leg.line) >= 1.5) {
+        m.marginSum += margin;
+        m.marginCount += 1;
+        if (isLoss) {
+          m.numericLosses += 1;
+          totalNumericLosses += 1;
+          m.missSum += Math.abs(margin);
+          m.missCount += 1;
+          if (isNearMiss(leg, margin)) {
+            m.nearMisses += 1;
+            totalNearMisses += 1;
+          }
+        }
       }
     }
 
@@ -297,6 +609,7 @@ export async function getMyParlaysReport(options: { sport?: SportFilter; include
     const activeLegs = parlay.legs.filter((l) => l.voided_at === null);
     const decidedLegs = activeLegs.filter((l) => (sport === "all" || l.sport === sport) && (l.result === "hit" || l.result === "lost"));
     const slipHits = decidedLegs.filter((l) => l.result === "hit").length;
+    const slipLosses = decidedLegs.filter((l) => l.result === "lost");
 
     for (const bucket of [getBucket(sizes, sizeBucket(activeLegs.length)), getBucket(builders, builderLabel(parlay))]) {
       bucket.slips += 1;
@@ -306,6 +619,97 @@ export async function getMyParlaysReport(options: { sport?: SportFilter; include
       bucket.hitLegs += slipHits;
       bucket.wagered += wager;
       bucket.returned += ret;
+    }
+
+    // Track 1-leg-away killers
+    if (outcome === "lost" && decidedLegs.length >= 2) {
+      lostMultiLegSlips += 1;
+      if (slipLosses.length === 1) {
+        oneLegAwaySlips += 1;
+        const culprit = slipLosses[0];
+        const mKey = `${culprit.sport}:${culprit.stat}`;
+        const mLabel = isStatKey(culprit.stat) ? STATS[culprit.stat].label : culprit.stat;
+        const km = killerMarkets.get(mKey) ?? { key: mKey, label: mLabel, sport: culprit.sport, count: 0 };
+        km.count += 1;
+        killerMarkets.set(mKey, km);
+
+        const pKey = `${culprit.sport}:${culprit.athlete_id}`;
+        const kp = killerPlayers.get(pKey) ?? { key: pKey, label: culprit.player_name, sport: culprit.sport, count: 0 };
+        kp.count += 1;
+        killerPlayers.set(pKey, kp);
+      }
+    }
+
+    // Timeline aggregation by local YYYY-MM-DD of created_at
+    const dayKey = parlay.created_at.slice(0, 10);
+    const dayEntry = byDay.get(dayKey) ?? { slips: 0, won: 0, lost: 0, legs: 0, hitLegs: 0, profit: 0 };
+    dayEntry.slips += 1;
+    if (outcome === "won") dayEntry.won += 1;
+    if (outcome === "lost") dayEntry.lost += 1;
+    dayEntry.legs += decidedLegs.length;
+    dayEntry.hitLegs += slipHits;
+    dayEntry.profit += ret - wager;
+    byDay.set(dayKey, dayEntry);
+
+    // TD Stack Diagnostics (NFL)
+    if (sport === "all" || sport === "nfl") {
+      const stack = classifyTdStack(parlay);
+      if (stack) {
+        const s = stackMap.get(stack.key)!;
+        const stackDecided = stack.tdLegs.filter((l) => l.result === "hit" || l.result === "lost");
+        const stackHits = stackDecided.filter((l) => l.result === "hit").length;
+        const stackMisses = stackDecided.filter((l) => l.result === "lost");
+
+        s.slips += 1;
+        if (outcome === "won") s.won += 1;
+        if (outcome === "lost") s.lost += 1;
+        if (outcome === "lost" && stackMisses.length === 1) s.nearMissSlips += 1;
+        s.legs += stackDecided.length;
+        s.hitLegs += stackHits;
+
+        for (const leg of stackDecided) {
+          const pos = leg.player_position ?? "Other";
+          const pe = s.byPosition.get(pos) ?? { hits: 0, losses: 0 };
+          if (leg.result === "hit") pe.hits += 1;
+          else pe.losses += 1;
+          s.byPosition.set(pos, pe);
+        }
+
+        let actualDistinctScorers: Record<string, number> | null = null;
+        let diagnosis: TdStackSlipDiag["diagnosis"] = outcome === "won" ? "won" : "unknown";
+        if (cachedEvents.has(stack.eventId)) {
+          actualDistinctScorers = {};
+          for (const team of stack.teams) {
+            actualDistinctScorers[team] = distinctByEventTeam.get(`${stack.eventId}:${team}`)?.size ?? 0;
+          }
+          if (outcome === "lost") {
+            const envHit =
+              stack.key === "same_team_3_td"
+                ? (actualDistinctScorers[stack.teams[0]] ?? 0) >= 3
+                : stack.teams.every((t) => (actualDistinctScorers![t] ?? 0) >= 2);
+            diagnosis = envHit ? "player_selection" : "game_environment";
+            if (envHit) s.playerSelectionMisses += 1;
+            else s.gameEnvironmentMisses += 1;
+          }
+        }
+
+        if (s.recent.length < 6) {
+          s.recent.push({
+            id: parlay.id,
+            name: parlay.name,
+            createdAt: parlay.created_at,
+            isMock: parlay.is_mock,
+            outcome,
+            hits: stackHits,
+            legs: stackDecided.length,
+            gameLabel: stack.gameLabel,
+            teams: stack.teams,
+            actualDistinctScorers,
+            diagnosis,
+            missedPlayers: stackMisses.map((l) => l.player_name),
+          });
+        }
+      }
     }
 
     if (outcome === "won" && recentWins.length < 8) {
@@ -335,10 +739,66 @@ export async function getMyParlaysReport(options: { sport?: SportFilter; include
     netProfit: round2(b.returned - b.wagered),
   });
 
-  const markets = [...marketMap.values()]
+  const markets: MarketStat[] = [...marketMap.values()]
     .filter((m) => m.legs > 0)
-    .map((m) => ({ ...m, hitRate: rate(m.hits, m.legs) }))
+    .map((m) => ({
+      stat: m.stat,
+      label: m.label,
+      sport: m.sport,
+      legs: m.legs,
+      hits: m.hits,
+      losses: m.losses,
+      pushes: m.pushes,
+      hitRate: rate(m.hits, m.legs),
+      overLegs: m.overLegs,
+      overHits: m.overHits,
+      underLegs: m.underLegs,
+      underHits: m.underHits,
+      avgMargin: m.marginCount > 0 ? round1(m.marginSum / m.marginCount) : null,
+      avgMissBy: m.missCount > 0 ? round1(m.missSum / m.missCount) : null,
+      nearMisses: m.nearMisses,
+      numericLosses: m.numericLosses,
+    }))
     .sort((a, b) => b.legs - a.legs || (b.hitRate ?? 0) - (a.hitRate ?? 0));
+
+  const timeline: TimelinePoint[] = [];
+  let runningProfit = 0;
+  let runningLegs = 0;
+  let runningHits = 0;
+  for (const [date, d] of [...byDay.entries()].sort(([a], [b]) => a.localeCompare(b))) {
+    runningProfit += d.profit;
+    runningLegs += d.legs;
+    runningHits += d.hitLegs;
+    timeline.push({
+      date,
+      slips: d.slips,
+      won: d.won,
+      lost: d.lost,
+      legs: d.legs,
+      hitLegs: d.hitLegs,
+      dayProfit: round2(d.profit),
+      cumProfit: round2(runningProfit),
+      cumHitRate: rate(runningHits, runningLegs),
+    });
+  }
+
+  const tdStacks: TdStackStrategyReport[] = [...stackMap.values()].map((s) => ({
+    key: s.key,
+    label: s.label,
+    slips: s.slips,
+    won: s.won,
+    lost: s.lost,
+    nearMissSlips: s.nearMissSlips,
+    legs: s.legs,
+    hitLegs: s.hitLegs,
+    legHitRate: rate(s.hitLegs, s.legs),
+    playerSelectionMisses: s.playerSelectionMisses,
+    gameEnvironmentMisses: s.gameEnvironmentMisses,
+    byPosition: [...s.byPosition.entries()]
+      .map(([position, v]) => ({ position, hits: v.hits, losses: v.losses, hitRate: rate(v.hits, v.hits + v.losses) }))
+      .sort((a, b) => b.hits + b.losses - (a.hits + a.losses)),
+    recent: s.recent,
+  }));
 
   const players: PlayerEdge[] = [...playerMap.values()]
     .filter((p) => p.legs >= 2)
@@ -398,6 +858,20 @@ export async function getMyParlaysReport(options: { sport?: SportFilter; include
     markets,
     bySize: SIZE_ORDER.map((k) => sizes.get(k)).filter((b): b is MutableBucket => Boolean(b)).map(finalizeBucket),
     byBuilder: BUILDER_ORDER.map((k) => builders.get(k)).filter((b): b is MutableBucket => Boolean(b)).map(finalizeBucket),
+    realVsMock: { real: finalizeBucket(realBucket), mock: finalizeBucket(mockBucket) },
+    oneLegKillers: {
+      oneLegAwaySlips,
+      lostMultiLegSlips,
+      byMarket: [...killerMarkets.values()].sort((a, b) => b.count - a.count).slice(0, 6),
+      byPlayer: [...killerPlayers.values()].sort((a, b) => b.count - a.count).slice(0, 6),
+    },
+    marginSummary: {
+      nearMisses: totalNearMisses,
+      numericLosses: totalNumericLosses,
+      nearMissRate: rate(totalNearMisses, totalNumericLosses),
+    },
+    timeline,
+    tdStacks,
     mvps,
     traps,
     recentWins,

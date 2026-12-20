@@ -1,14 +1,23 @@
 "use client";
 
 import { PlayerLink } from "@/components/player-link";
+import { PlayerListButtons } from "@/components/quick-actions";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { formatMoney } from "@/lib/odds";
-import type { BucketStat, MyParlaysReport, PlayerEdge, SportFilter } from "@/lib/parlay-stats";
+import type {
+  BucketStat,
+  MyParlaysReport,
+  PlayerEdge,
+  SportFilter,
+  TdStackStrategyReport,
+  TimelinePoint,
+} from "@/lib/parlay-stats";
 import { cn } from "@/lib/utils";
 
 const pct = (n: number | null) => (n === null ? "–" : `${Math.round(n * 100)}%`);
 const signedMoney = (n: number) => (n > 0 ? `+${formatMoney(n)}` : n < 0 ? `−${formatMoney(Math.abs(n))}` : "$0");
+const signedNum = (n: number | null) => (n === null ? "–" : n > 0 ? `+${n}` : `${n}`);
 const initials = (name: string) =>
   name
     .split(/\s+/)
@@ -38,9 +47,10 @@ export function MyParlaysView({
   onSportChange: (s: SportFilter) => void;
   onMocksChange: (v: boolean) => void;
 }) {
-  const { overview } = data;
+  const { overview, realVsMock, oneLegKillers, marginSummary, timeline, tdStacks } = data;
   const overRate = overview.overLegs > 0 ? overview.overHits / overview.overLegs : null;
   const underRate = overview.underLegs > 0 ? overview.underHits / overview.underLegs : null;
+  const showTdStacks = sport !== "nba" && tdStacks.some((s) => s.slips > 0);
 
   return (
     <div className="space-y-10">
@@ -50,8 +60,8 @@ export function MyParlaysView({
           {(
             [
               ["all", "All sports"],
-              ["nba", "NBA"],
               ["nfl", "NFL"],
+              ["nba", "NBA"],
             ] as const
           ).map(([key, label]) => (
             <button
@@ -101,19 +111,93 @@ export function MyParlaysView({
           sub={overview.roi !== null ? `${overview.roi >= 0 ? "+" : ""}${Math.round(overview.roi * 100)}% ROI` : "No stakes recorded"}
         />
         <KpiCard
-          label="Volume"
-          value={formatMoney(overview.wagered)}
-          sub={`Returned ${formatMoney(overview.returned)} across ${overview.settledSlips} slips`}
+          label="Near-miss rate"
+          value={pct(marginSummary.nearMissRate)}
+          sub={
+            marginSummary.numericLosses > 0
+              ? `${marginSummary.nearMisses}/${marginSummary.numericLosses} numeric prop losses barely missed`
+              : `${formatMoney(overview.wagered)} wagered across ${overview.settledSlips} slips`
+          }
         />
       </div>
 
-      {/* Hit Rate by Market */}
+      {/* Real vs. Mock Sandbox Comparison */}
+      {(realVsMock.real.slips > 0 || realVsMock.mock.slips > 0) && (
+        <section aria-labelledby="real-vs-mock-heading">
+          <h2 id="real-vs-mock-heading" className="font-heading type-tagline font-semibold">
+            Real vs. mock sandbox
+          </h2>
+          <p className="mt-1 type-caption text-muted-foreground">
+            Compare locked/placed slips against your what-if mock drafts to see if your filter is helping or leaving winners on the table.
+          </p>
+          <div className="mt-4 grid gap-4 md:grid-cols-2">
+            {[realVsMock.real, realVsMock.mock].map((b) => (
+              <div key={b.label} className="rounded-xl border bg-card p-4">
+                <div className="flex items-baseline justify-between gap-2">
+                  <h3 className="type-caption font-semibold">{b.label}</h3>
+                  <span className="type-fine text-muted-foreground tabular-nums">{b.slips} settled slips</span>
+                </div>
+                <dl className="mt-3 grid grid-cols-3 gap-3 tabular-nums">
+                  <div>
+                    <dt className="type-fine text-muted-foreground">Slip win %</dt>
+                    <dd className="mt-0.5 font-heading type-tagline font-semibold">
+                      {pct(b.winRate)}{" "}
+                      <span className="font-sans type-fine font-normal text-muted-foreground">
+                        ({b.won}-{b.lost})
+                      </span>
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="type-fine text-muted-foreground">Leg hit %</dt>
+                    <dd className={cn("mt-0.5 font-heading type-tagline font-semibold", rateTone(b.legHitRate))}>
+                      {pct(b.legHitRate)}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="type-fine text-muted-foreground">Net P/L</dt>
+                    <dd
+                      className={cn(
+                        "mt-0.5 font-heading type-tagline font-semibold",
+                        b.netProfit > 0 ? "text-hit" : b.netProfit < 0 ? "text-miss" : "text-muted-foreground",
+                      )}
+                    >
+                      {signedMoney(b.netProfit)}
+                    </dd>
+                  </div>
+                </dl>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* NFL TD Stack Diagnostics */}
+      {showTdStacks && (
+        <section aria-labelledby="td-stacks-heading">
+          <h2 id="td-stacks-heading" className="font-heading type-tagline font-semibold">
+            TD stack diagnostics
+          </h2>
+          <p className="mt-1 type-caption text-muted-foreground">
+            Cross-references your settled &ldquo;same team, 3 anytime TDs&rdquo; and &ldquo;same game, 2 TDs each team&rdquo; slips against final box scores to separate game-read misses from player-selection misses.
+          </p>
+          <div className="mt-4 grid gap-4 lg:grid-cols-2">
+            {tdStacks.map((s) => (
+              <TdStackCard key={s.key} report={s} />
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* Cumulative P/L & Rolling Hit Rate Chart */}
+      {timeline.length >= 2 && <PerformanceChart timeline={timeline} />}
+
+      {/* Hit Rate by Market (with Margins & Near-Misses) */}
       <section aria-labelledby="my-markets-heading">
         <h2 id="my-markets-heading" className="font-heading type-tagline font-semibold">
-          Hit rate by market
+          Hit rate &amp; margins by market
         </h2>
         <p className="mt-1 type-caption text-muted-foreground">
-          Which props you actually cash on (settled non-voided legs).
+          Which props you actually cash on—plus how close your losses land on numeric lines.
         </p>
 
         {data.markets.length === 0 ? (
@@ -129,9 +213,15 @@ export function MyParlaysView({
                   <th className="px-3 py-2 text-left font-normal">Sport</th>
                   <th className="px-3 py-2 text-right font-normal">Record</th>
                   <th className="px-3 py-2 text-right font-normal">Hit %</th>
-                  <th className="hidden px-3 py-2 text-left font-normal sm:table-cell">Bar</th>
+                  <th className="hidden px-3 py-2 text-left font-normal md:table-cell">Bar</th>
                   <th className="px-3 py-2 text-right font-normal">Over</th>
                   <th className="px-3 py-2 text-right font-normal">Under</th>
+                  <th className="px-3 py-2 text-right font-normal" title="Signed average margin vs. line on numeric props">
+                    Avg margin
+                  </th>
+                  <th className="px-3 py-2 text-right font-normal" title="Lost numeric legs that barely missed the line">
+                    Near misses
+                  </th>
                 </tr>
               </thead>
               <tbody>
@@ -143,7 +233,7 @@ export function MyParlaysView({
                       {m.hits}-{m.losses}
                     </td>
                     <td className={cn("px-3 py-2 text-right font-semibold", rateTone(m.hitRate))}>{pct(m.hitRate)}</td>
-                    <td className="hidden w-36 px-3 py-2 sm:table-cell">
+                    <td className="hidden w-32 px-3 py-2 md:table-cell">
                       <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
                         <div
                           className={cn(
@@ -160,6 +250,21 @@ export function MyParlaysView({
                     <td className="px-3 py-2 text-right text-muted-foreground">
                       {m.underLegs > 0 ? `${m.underHits}/${m.underLegs}` : "–"}
                     </td>
+                    <td
+                      className={cn(
+                        "px-3 py-2 text-right",
+                        m.avgMargin === null
+                          ? "text-muted-foreground"
+                          : m.avgMargin > 0
+                            ? "text-hit"
+                            : "text-miss",
+                      )}
+                    >
+                      {signedNum(m.avgMargin)}
+                    </td>
+                    <td className="px-3 py-2 text-right text-muted-foreground">
+                      {m.numericLosses > 0 ? `${m.nearMisses}/${m.numericLosses}` : "–"}
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -168,13 +273,66 @@ export function MyParlaysView({
         )}
       </section>
 
+      {/* 1-Leg-Away Killers */}
+      {oneLegKillers.lostMultiLegSlips > 0 && (
+        <section aria-labelledby="one-leg-killers-heading">
+          <h2 id="one-leg-killers-heading" className="font-heading type-tagline font-semibold">
+            1-leg-away slip killers
+          </h2>
+          <p className="mt-1 type-caption text-muted-foreground">
+            <span className="font-semibold text-foreground tabular-nums">{oneLegKillers.oneLegAwaySlips}</span> of{" "}
+            <span className="tabular-nums">{oneLegKillers.lostMultiLegSlips}</span> lost multi-leg slips (
+            <span className="tabular-nums">
+              {pct(oneLegKillers.oneLegAwaySlips / oneLegKillers.lostMultiLegSlips)}
+            </span>
+            ) missed by a single leg.
+          </p>
+          {oneLegKillers.oneLegAwaySlips > 0 && (
+            <div className="mt-4 grid gap-4 md:grid-cols-2">
+              <div className="rounded-xl border bg-card p-4">
+                <h3 className="type-caption font-semibold">Most common killer markets</h3>
+                <ul className="mt-3 space-y-2 type-caption tabular-nums">
+                  {oneLegKillers.byMarket.map((k) => (
+                    <li key={k.key} className="flex items-center justify-between gap-2">
+                      <span>
+                        <span className="font-medium">{k.label}</span>{" "}
+                        <span className="uppercase type-fine text-muted-foreground">{k.sport}</span>
+                      </span>
+                      <Badge variant="outline" className="border-miss/40 text-miss">
+                        {k.count} {k.count === 1 ? "slip" : "slips"}
+                      </Badge>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+              <div className="rounded-xl border bg-card p-4">
+                <h3 className="type-caption font-semibold">Most common spoiler players</h3>
+                <ul className="mt-3 space-y-2 type-caption tabular-nums">
+                  {oneLegKillers.byPlayer.map((k) => (
+                    <li key={k.key} className="flex items-center justify-between gap-2">
+                      <span>
+                        <span className="font-medium">{k.label}</span>{" "}
+                        <span className="uppercase type-fine text-muted-foreground">{k.sport}</span>
+                      </span>
+                      <Badge variant="outline" className="border-miss/40 text-miss">
+                        {k.count} {k.count === 1 ? "slip" : "slips"}
+                      </Badge>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </div>
+          )}
+        </section>
+      )}
+
       {/* MVPs & Traps */}
       <section aria-labelledby="my-players-heading">
         <h2 id="my-players-heading" className="font-heading type-tagline font-semibold">
           Your MVPs &amp; slip killers
         </h2>
         <p className="mt-1 type-caption text-muted-foreground">
-          Players with at least 2 settled legs—good candidates for your watchlist or blacklist.
+          Players with at least 2 settled legs—use the icons on the right to add them straight to your watchlist or blacklist.
         </p>
 
         <div className="mt-4 grid gap-4 lg:grid-cols-2">
@@ -222,6 +380,143 @@ export function MyParlaysView({
         </section>
       )}
     </div>
+  );
+}
+
+function TdStackCard({ report }: { report: TdStackStrategyReport }) {
+  return (
+    <div className="rounded-xl border bg-card p-4">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h3 className="font-heading type-tagline font-semibold">{report.label}</h3>
+        <span className="type-fine text-muted-foreground tabular-nums">
+          {report.won}-{report.lost} slips · {report.nearMissSlips} one leg shy
+        </span>
+      </div>
+
+      {report.slips === 0 ? (
+        <p className="mt-3 type-caption text-muted-foreground">No settled slips matching this shape yet.</p>
+      ) : (
+        <>
+          <dl className="mt-3 grid grid-cols-3 gap-2 rounded-lg bg-background/60 p-2.5 type-fine tabular-nums">
+            <div>
+              <dt className="text-muted-foreground">Leg hit %</dt>
+              <dd className={cn("mt-0.5 font-semibold", rateTone(report.legHitRate))}>
+                {pct(report.legHitRate)} ({report.hitLegs}/{report.legs})
+              </dd>
+            </div>
+            <div>
+              <dt className="text-muted-foreground">Right game, wrong guy</dt>
+              <dd className="mt-0.5 font-semibold text-amber-400">{report.playerSelectionMisses} misses</dd>
+            </div>
+            <div>
+              <dt className="text-muted-foreground">Low-TD game read</dt>
+              <dd className="mt-0.5 font-semibold text-miss">{report.gameEnvironmentMisses} misses</dd>
+            </div>
+          </dl>
+
+          {report.byPosition.length > 0 && (
+            <div className="mt-3 flex flex-wrap gap-1.5 type-fine tabular-nums">
+              {report.byPosition.map((pos) => (
+                <span key={pos.position} className="rounded-md border bg-background/50 px-2 py-0.5">
+                  <span className="font-semibold">{pos.position}</span>{" "}
+                  <span className={rateTone(pos.hitRate)}>
+                    {pos.hits}/{pos.hits + pos.losses} ({pct(pos.hitRate)})
+                  </span>
+                </span>
+              ))}
+            </div>
+          )}
+
+          {report.recent.length > 0 && (
+            <ul className="mt-3 divide-y border-t type-fine tabular-nums">
+              {report.recent.map((r) => (
+                <li key={r.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                  <div className="min-w-0">
+                    <p className="truncate font-semibold text-foreground">
+                      {r.name} {r.isMock && <span className="font-normal text-muted-foreground">(mock)</span>}
+                    </p>
+                    <p className="text-muted-foreground">
+                      {r.gameLabel} · {r.hits}/{r.legs} hit
+                      {r.actualDistinctScorers &&
+                        ` · actual distinct TDs: ${Object.entries(r.actualDistinctScorers)
+                          .map(([t, n]) => `${t} ${n}`)
+                          .join(" / ")}`}
+                    </p>
+                  </div>
+                  <Badge
+                    variant="outline"
+                    className={cn(
+                      "shrink-0",
+                      r.diagnosis === "won"
+                        ? "border-hit/40 text-hit"
+                        : r.diagnosis === "player_selection"
+                          ? "border-amber-500/40 text-amber-400"
+                          : "border-miss/40 text-miss",
+                    )}
+                  >
+                    {r.diagnosis === "won"
+                      ? "Cashed"
+                      : r.diagnosis === "player_selection"
+                        ? "Player pick miss"
+                        : r.diagnosis === "game_environment"
+                          ? "Game env miss"
+                          : "Missed"}
+                  </Badge>
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+function PerformanceChart({ timeline }: { timeline: TimelinePoint[] }) {
+  const width = 640;
+  const height = 160;
+  const padX = 12;
+  const padY = 16;
+  const values = timeline.map((p) => p.cumProfit);
+  const min = Math.min(0, ...values);
+  const max = Math.max(0, ...values);
+  const range = Math.max(1, max - min);
+  const xFor = (i: number) => padX + (i / Math.max(1, timeline.length - 1)) * (width - padX * 2);
+  const yFor = (v: number) => height - padY - ((v - min) / range) * (height - padY * 2);
+  const zeroY = yFor(0);
+  const linePath = timeline.map((p, i) => `${i === 0 ? "M" : "L"}${xFor(i).toFixed(1)},${yFor(p.cumProfit).toFixed(1)}`).join(" ");
+  const latest = timeline[timeline.length - 1];
+  const positive = latest.cumProfit >= 0;
+
+  return (
+    <section aria-labelledby="pl-trend-heading">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <div>
+          <h2 id="pl-trend-heading" className="font-heading type-tagline font-semibold">
+            Cumulative P/L trend
+          </h2>
+          <p className="mt-1 type-caption text-muted-foreground">
+            {timeline[0].date} → {latest.date} ({timeline.length} active days)
+          </p>
+        </div>
+        <span className={cn("font-heading type-tagline font-semibold tabular-nums", positive ? "text-hit" : "text-miss")}>
+          {signedMoney(latest.cumProfit)}
+        </span>
+      </div>
+      <div className="mt-3 rounded-xl border bg-card p-4">
+        <svg viewBox={`0 0 ${width} ${height}`} className="h-40 w-full overflow-visible" role="img" aria-label="Cumulative profit and loss over time">
+          <line x1={padX} x2={width - padX} y1={zeroY} y2={zeroY} stroke="var(--border)" strokeDasharray="4 4" />
+          <path d={linePath} fill="none" stroke={positive ? "var(--hit)" : "var(--miss)"} strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" />
+          {timeline.map((p, i) => (
+            <circle key={p.date} cx={xFor(i)} cy={yFor(p.cumProfit)} r="3" fill={p.cumProfit >= 0 ? "var(--hit)" : "var(--miss)"}>
+              <title>
+                {p.date}: {signedMoney(p.cumProfit)} cumulative ({signedMoney(p.dayProfit)} day · {p.won}-{p.lost} slips)
+              </title>
+            </circle>
+          ))}
+        </svg>
+      </div>
+    </section>
   );
 }
 
@@ -273,7 +568,7 @@ function PlayerEdgeCard({
                   </p>
                 </div>
               </div>
-              <div className="shrink-0 text-right tabular-nums">
+              <div className="flex shrink-0 items-center gap-2 tabular-nums">
                 <Badge
                   variant="outline"
                   className={cn(
@@ -283,6 +578,15 @@ function PlayerEdgeCard({
                 >
                   {p.hits}/{p.legs} ({pct(p.hitRate)})
                 </Badge>
+                <PlayerListButtons
+                  player={{
+                    sport: p.sport,
+                    athleteId: p.athleteId,
+                    playerName: p.name,
+                    team: p.team ?? "FA",
+                    notes: `${p.hits}/${p.legs} (${pct(p.hitRate)}) from My Parlays`,
+                  }}
+                />
               </div>
             </li>
           ))}

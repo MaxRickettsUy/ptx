@@ -2,15 +2,25 @@
 
 import { useState } from "react";
 import { PlayerLink } from "@/components/player-link";
+import { PersonalRecordBadge, PinTargetButton, PlayerListButtons } from "@/components/quick-actions";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
+import type { TargetRow } from "@/lib/db";
 import type {
   NbaAnglesReport,
   NbaDdTdCandidate,
   NbaHotCategory,
   NbaTeamDefenseProfile,
 } from "@/lib/nba-angles";
+import type { PersonalEdgeLookup } from "@/lib/parlay-stats";
 import { cn } from "@/lib/utils";
+
+export type NbaAnglesViewData = NbaAnglesReport & {
+  personalEdges?: PersonalEdgeLookup;
+  targets?: TargetRow[];
+  watchlistIds?: string[];
+  blacklistIds?: string[];
+};
 
 const pct = (n: number) => `${Math.round(n * 100)}%`;
 const initials = (name: string) =>
@@ -56,12 +66,15 @@ const HOT_LABELS: Record<"all" | NbaHotCategory, string> = {
 
 type DefSort = "ptsAllowed" | "threesAllowed" | "rebAllowed" | "astAllowed" | "combinedPpg";
 
-export function NbaStatsView({ data }: { data: NbaAnglesReport }) {
+export function NbaStatsView({ data }: { data: NbaAnglesViewData }) {
   const [radarMode, setRadarMode] = useState<"td" | "dd">("td");
   const [tonightOnly, setTonightOnly] = useState(data.tonightGamesCount > 0);
   const [hideBlacklisted, setHideBlacklisted] = useState(true);
   const [hotCategory, setHotCategory] = useState<"all" | NbaHotCategory>("all");
   const [defSort, setDefSort] = useState<DefSort>("threesAllowed");
+  const edges = data.personalEdges?.players ?? {};
+  const targets = data.targets ?? [];
+  const isPinned = (athleteId: string) => targets.some((t) => t.kind === "player" && t.athlete_id === athleteId);
 
   const filterPlayer = <T extends { playingTonight: boolean; onBlacklist: boolean }>(list: T[]) =>
     list.filter((p) => (!tonightOnly || p.playingTonight) && (!hideBlacklisted || !p.onBlacklist));
@@ -171,11 +184,18 @@ export function NbaStatsView({ data }: { data: NbaAnglesReport }) {
                   <th className="px-3 py-2 text-right font-normal">L10 P/R/A</th>
                   <th className="px-3 py-2 text-right font-normal">Opp REB / AST</th>
                   <th className="hidden px-3 py-2 text-left font-normal lg:table-cell">Last 5</th>
+                  <th className="px-3 py-2 text-right font-normal">Action</th>
                 </tr>
               </thead>
               <tbody>
                 {radarList.map((p) => (
-                  <DdTdRow key={p.athleteId} p={p} mode={radarMode} />
+                  <DdTdRow
+                    key={p.athleteId}
+                    p={p}
+                    mode={radarMode}
+                    record={edges[`nba:${p.athleteId}`]}
+                    pinned={isPinned(p.athleteId)}
+                  />
                 ))}
               </tbody>
             </table>
@@ -261,16 +281,40 @@ export function NbaStatsView({ data }: { data: NbaAnglesReport }) {
                   )}
                 </div>
 
-                {(p.streak || p.injury) && (
-                  <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-1.5">
                     {p.streak && (
                       <Badge variant="outline" className="border-hit/40 px-1.5 py-0 type-fine font-normal text-hit">
                         {p.streak}
                       </Badge>
                     )}
                     {injuryBadge(p.injury?.status)}
+                    <PersonalRecordBadge record={edges[`nba:${p.athleteId}`]} />
                   </div>
-                )}
+                  <div className="flex items-center gap-1">
+                    <PlayerListButtons
+                      player={{ sport: "nba", athleteId: p.athleteId, playerName: p.name, team: p.team }}
+                      onWatchlist={p.onWatchlist}
+                      onBlacklist={p.onBlacklist}
+                    />
+                    <PinTargetButton
+                      compact
+                      pinned={isPinned(p.athleteId)}
+                      payload={{
+                        sport: "nba",
+                        kind: "player",
+                        strategy: "prop",
+                        athleteId: p.athleteId,
+                        playerName: p.name,
+                        team: p.team,
+                        opponent: p.opponent ?? undefined,
+                        market: p.category === "threes" ? "threes_made" : p.category,
+                        direction: "over",
+                        note: `${HOT_LABELS[p.category]} L5 avg ${p.l5Avg} (${p.delta > 0 ? `+${p.delta}` : p.delta} vs baseline)`,
+                      }}
+                    />
+                  </div>
+                </div>
               </article>
             ))}
           </div>
@@ -396,7 +440,17 @@ export function NbaStatsView({ data }: { data: NbaAnglesReport }) {
   );
 }
 
-function DdTdRow({ p, mode }: { p: NbaDdTdCandidate; mode: "td" | "dd" }) {
+function DdTdRow({
+  p,
+  mode,
+  record,
+  pinned,
+}: {
+  p: NbaDdTdCandidate;
+  mode: "td" | "dd";
+  record?: { hits: number; losses: number; legs: number; hitRate: number };
+  pinned: boolean;
+}) {
   return (
     <tr className="even:bg-card hover:bg-muted/40">
       <td className="px-3 py-2.5">
@@ -413,6 +467,7 @@ function DdTdRow({ p, mode }: { p: NbaDdTdCandidate; mode: "td" | "dd" }) {
               <span className="type-fine text-muted-foreground">{p.team}</span>
               {p.onWatchlist && <span className="type-fine text-primary" title="On watchlist">★</span>}
               {injuryBadge(p.injury?.status)}
+              <PersonalRecordBadge record={record} />
             </div>
           </div>
         </div>
@@ -465,6 +520,35 @@ function DdTdRow({ p, mode }: { p: NbaDdTdCandidate; mode: "td" | "dd" }) {
       </td>
       <td className="hidden px-3 py-2.5 type-fine text-muted-foreground lg:table-cell">
         {p.recentLines.slice(0, 3).join(" · ")}
+      </td>
+      <td className="px-3 py-2.5 text-right">
+        <div className="inline-flex items-center gap-1">
+          <PlayerListButtons
+            player={{ sport: "nba", athleteId: p.athleteId, playerName: p.name, team: p.team }}
+            onWatchlist={p.onWatchlist}
+            onBlacklist={p.onBlacklist}
+          />
+          <PinTargetButton
+            compact
+            pinned={pinned}
+            payload={{
+              sport: "nba",
+              kind: "player",
+              strategy: "dd_td",
+              athleteId: p.athleteId,
+              playerName: p.name,
+              team: p.team,
+              opponent: p.opponent ?? undefined,
+              gameLabel: p.gameLabel ?? undefined,
+              market: mode === "td" ? "triple_double" : "double_double",
+              direction: "over",
+              note:
+                mode === "td"
+                  ? `${p.tdCount} TDs, ${p.nearTdCount} near-TDs (L10 ${p.avgPts}/${p.avgReb}/${p.avgAst})`
+                  : `${pct(p.ddRate)} DD rate, ${p.l10DdCount}/${p.l10Games} L10`,
+            }}
+          />
+        </div>
       </td>
     </tr>
   );

@@ -152,6 +152,75 @@ export type NflWeekMatchup = {
   angles: string[];
 };
 
+export type TdStackCandidate = {
+  athleteId: string;
+  name: string;
+  position: DefensePosition;
+  team: string;
+  headshot: string | null;
+  espnUrl: string | null;
+  injury: LeagueInjury | null;
+  games: number;
+  totalTds: number;
+  rushTd: number;
+  recTd: number;
+  tdGames: number;
+  tdRate: number;
+  l4Tds: number;
+  oppPosTdRank: number | null;
+};
+
+/** For "same team, 3 anytime TDs": teams & matchups most likely to produce 3+ distinct rush/rec TD scorers. */
+export type ThreeScorerTeam = {
+  team: string;
+  opponent: string;
+  eventId: string;
+  gameLabel: string;
+  gameDate: string;
+  impliedPts: number | null;
+  overUnder: number | null;
+  spread: number | null;
+  games: number;
+  threePlusGames: number;
+  threePlusRate: number;
+  l4ThreePlusGames: number;
+  avgDistinctScorers: number;
+  oppGames: number;
+  oppThreePlusAllowed: number;
+  oppThreePlusAllowedRate: number;
+  oppAvgDistinctAllowed: number;
+  candidates: TdStackCandidate[];
+  score: number;
+};
+
+export type ShootoutSide = {
+  abbr: string;
+  impliedPts: number | null;
+  games: number;
+  twoPlusGames: number;
+  twoPlusRate: number;
+  oppGames: number;
+  oppTwoPlusAllowed: number;
+  oppTwoPlusAllowedRate: number;
+  bothTwoPlusGames: number;
+  bothTwoPlusRate: number;
+  candidates: TdStackCandidate[];
+};
+
+/** For "same game, 2 TDs each team": matchups most likely to see 2+ distinct rush/rec TD scorers on BOTH sides. */
+export type TwoByTwoShootout = {
+  eventId: string;
+  label: string;
+  date: string;
+  state: "pre" | "in" | "post";
+  detail: string;
+  overUnder: number | null;
+  spread: number | null;
+  away: ShootoutSide;
+  home: ShootoutSide;
+  score: number;
+};
+
 export type NflAnglesReport = {
   week: number;
   throughWeek: number;
@@ -165,6 +234,8 @@ export type NflAnglesReport = {
     teams: FirstTdTeam[];
     players: FirstTdPlayer[];
   };
+  threeScorerTeams: ThreeScorerTeam[];
+  twoByTwoShootouts: TwoByTwoShootout[];
   hotPlayers: NflHotPlayer[];
   weekMatchups: NflWeekMatchup[];
   problems: string[];
@@ -295,22 +366,37 @@ export async function getNflAngles(): Promise<NflAnglesReport> {
   // Map every team playing this week to its matchup & implied team total.
   const teamMatchup = new Map<
     string,
-    { opponent: string; gameLabel: string; gameDate: string; impliedPts: number | null; state: "pre" | "in" | "post" }
+    {
+      eventId: string;
+      opponent: string;
+      gameLabel: string;
+      gameDate: string;
+      impliedPts: number | null;
+      overUnder: number | null;
+      spread: number | null;
+      state: "pre" | "in" | "post";
+    }
   >();
   for (const g of weekScores.games) {
     const imp = g.overUnder !== null && g.spread !== null ? impliedPoints(g.overUnder, g.spread) : null;
     teamMatchup.set(g.away.abbr, {
+      eventId: g.id,
       opponent: g.home.abbr,
       gameLabel: g.label,
       gameDate: g.date,
       impliedPts: imp ? round1(imp.away) : null,
+      overUnder: g.overUnder,
+      spread: g.spread !== null ? -g.spread : null,
       state: g.state,
     });
     teamMatchup.set(g.home.abbr, {
+      eventId: g.id,
       opponent: g.away.abbr,
       gameLabel: g.label,
       gameDate: g.date,
       impliedPts: imp ? round1(imp.home) : null,
+      overUnder: g.overUnder,
+      spread: g.spread,
       state: g.state,
     });
   }
@@ -558,6 +644,189 @@ export async function getNflAngles(): Promise<NflAnglesReport> {
     .sort((a, b) => b.firstTds - a.firstTds || b.totalTds - a.totalTds || (b.impliedPts ?? 0) - (a.impliedPts ?? 0))
     .slice(0, 16);
 
+  // --- 3b. Same-Team 3-Anytime-TD & Same-Game 2+2 Shootouts ---
+  // Count distinct rush/rec TD scorers per (event, team) across all cached final games.
+  const scorersByEventTeam = new Map<string, Set<string>>();
+  for (const row of playerRows) {
+    if (row.rush_td + row.rec_td >= 1) {
+      const key = `${row.event_id}:${row.team_abbr}`;
+      let set = scorersByEventTeam.get(key);
+      if (!set) {
+        set = new Set();
+        scorersByEventTeam.set(key, set);
+      }
+      set.add(row.athlete_id);
+    }
+  }
+
+  type TeamDistinctHistory = {
+    games: { week: number; scored: number; allowed: number; bothTwoPlus: boolean }[];
+  };
+  const teamDistinct = new Map<string, TeamDistinctHistory>();
+  const recordDistinct = (team: string, week: number, scored: number, allowed: number) => {
+    let h = teamDistinct.get(team);
+    if (!h) {
+      h = { games: [] };
+      teamDistinct.set(team, h);
+    }
+    h.games.push({ week, scored, allowed, bothTwoPlus: scored >= 2 && allowed >= 2 });
+  };
+  for (const f of facts) {
+    const homeCount = scorersByEventTeam.get(`${f.event_id}:${f.home_abbr}`)?.size ?? 0;
+    const awayCount = scorersByEventTeam.get(`${f.event_id}:${f.away_abbr}`)?.size ?? 0;
+    recordDistinct(f.home_abbr, f.week, homeCount, awayCount);
+    recordDistinct(f.away_abbr, f.week, awayCount, homeCount);
+  }
+  for (const h of teamDistinct.values()) h.games.sort((a, b) => a.week - b.week);
+
+  const candidatesForTeam = (team: string, opponent: string, limit: number): TdStackCandidate[] => {
+    const list: TdStackCandidate[] = [];
+    for (const agg of byAthlete.values()) {
+      if (agg.team !== team) continue;
+      const sorted = [...agg.games].sort((a, b) => a.week - b.week);
+      const rushTd = sorted.reduce((s, r) => s + r.rush_td, 0);
+      const recTd = sorted.reduce((s, r) => s + r.rec_td, 0);
+      const totalTds = rushTd + recTd;
+      // Include QBs only if they actually rush for touchdowns.
+      if (agg.position === "QB" && rushTd < 2) continue;
+      const targets = sorted.reduce((s, r) => s + r.targets, 0);
+      const rushes = sorted.reduce((s, r) => s + r.rush_att, 0);
+      if (totalTds === 0 && targets < 25 && rushes < 40) continue;
+      const tdGames = sorted.filter((r) => r.rush_td + r.rec_td >= 1).length;
+      const l4Tds = sorted.slice(-4).reduce((s, r) => s + r.rush_td + r.rec_td, 0);
+      const games = sorted.length;
+      list.push({
+        athleteId: agg.athleteId,
+        name: agg.name,
+        position: agg.position,
+        team: agg.team,
+        headshot: headshotUrl(agg.athleteId, "nfl"),
+        espnUrl: playerUrl(agg.athleteId, "nfl"),
+        injury: injuryFor(agg.team, agg.name),
+        games,
+        totalTds,
+        rushTd,
+        recTd,
+        tdGames,
+        tdRate: round2(tdGames / Math.max(1, games)),
+        l4Tds,
+        oppPosTdRank: posTdRank.get(`${opponent}:${agg.position}`) ?? null,
+      });
+    }
+    return list
+      .sort(
+        (a, b) =>
+          b.tdRate * 10 +
+          b.totalTds * 0.9 +
+          b.l4Tds * 1.4 -
+          (a.tdRate * 10 + a.totalTds * 0.9 + a.l4Tds * 1.4),
+      )
+      .slice(0, limit);
+  };
+
+  const threeScorerTeams: ThreeScorerTeam[] = [...teamMatchup.entries()]
+    .map(([team, m]) => {
+      const h = teamDistinct.get(team)?.games ?? [];
+      const oppH = teamDistinct.get(m.opponent)?.games ?? [];
+      const games = h.length;
+      const threePlusGames = h.filter((g) => g.scored >= 3).length;
+      const threePlusRate = round2(threePlusGames / Math.max(1, games));
+      const l4ThreePlusGames = h.slice(-4).filter((g) => g.scored >= 3).length;
+      const avgDistinctScorers = round2(h.reduce((s, g) => s + g.scored, 0) / Math.max(1, games));
+      const oppGames = oppH.length;
+      const oppThreePlusAllowed = oppH.filter((g) => g.allowed >= 3).length;
+      const oppThreePlusAllowedRate = round2(oppThreePlusAllowed / Math.max(1, oppGames));
+      const oppAvgDistinctAllowed = round2(oppH.reduce((s, g) => s + g.allowed, 0) / Math.max(1, oppGames));
+      const candidates = candidatesForTeam(team, m.opponent, 5);
+      const viableDepth = candidates.filter((c) => c.tdGames >= 2 && !(c.injury?.status.toLowerCase().includes("out"))).length;
+      const score = round1(
+        (m.impliedPts ?? 21) * 0.9 +
+          threePlusRate * 18 +
+          oppThreePlusAllowedRate * 14 +
+          avgDistinctScorers * 3.5 +
+          oppAvgDistinctAllowed * 2.5 +
+          l4ThreePlusGames * 1.5 +
+          Math.min(4, viableDepth) * 1.2,
+      );
+      return {
+        team,
+        opponent: m.opponent,
+        eventId: m.eventId,
+        gameLabel: m.gameLabel,
+        gameDate: m.gameDate,
+        impliedPts: m.impliedPts,
+        overUnder: m.overUnder,
+        spread: m.spread,
+        games,
+        threePlusGames,
+        threePlusRate,
+        l4ThreePlusGames,
+        avgDistinctScorers,
+        oppGames,
+        oppThreePlusAllowed,
+        oppThreePlusAllowedRate,
+        oppAvgDistinctAllowed,
+        candidates,
+        score,
+      };
+    })
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 14);
+
+  const buildShootoutSide = (abbr: string, opp: string, impliedPts: number | null): ShootoutSide => {
+    const h = teamDistinct.get(abbr)?.games ?? [];
+    const oppH = teamDistinct.get(opp)?.games ?? [];
+    const games = h.length;
+    const twoPlusGames = h.filter((g) => g.scored >= 2).length;
+    const oppGames = oppH.length;
+    const oppTwoPlusAllowed = oppH.filter((g) => g.allowed >= 2).length;
+    const bothTwoPlusGames = h.filter((g) => g.bothTwoPlus).length;
+    return {
+      abbr,
+      impliedPts,
+      games,
+      twoPlusGames,
+      twoPlusRate: round2(twoPlusGames / Math.max(1, games)),
+      oppGames,
+      oppTwoPlusAllowed,
+      oppTwoPlusAllowedRate: round2(oppTwoPlusAllowed / Math.max(1, oppGames)),
+      bothTwoPlusGames,
+      bothTwoPlusRate: round2(bothTwoPlusGames / Math.max(1, games)),
+      candidates: candidatesForTeam(abbr, opp, 4),
+    };
+  };
+
+  const twoByTwoShootouts: TwoByTwoShootout[] = weekScores.games
+    .map((g) => {
+      const imp = g.overUnder !== null && g.spread !== null ? impliedPoints(g.overUnder, g.spread) : null;
+      const away = buildShootoutSide(g.away.abbr, g.home.abbr, imp ? round1(imp.away) : null);
+      const home = buildShootoutSide(g.home.abbr, g.away.abbr, imp ? round1(imp.home) : null);
+      const absSpread = g.spread !== null ? Math.abs(g.spread) : 5;
+      const tightnessBonus = Math.max(0, 8 - absSpread) * 0.9;
+      const minImplied = Math.min(away.impliedPts ?? 20, home.impliedPts ?? 20);
+      const score = round1(
+        (g.overUnder ?? 44) * 0.65 +
+          minImplied * 0.6 +
+          tightnessBonus +
+          (away.twoPlusRate + home.twoPlusRate) * 10 +
+          (away.oppTwoPlusAllowedRate + home.oppTwoPlusAllowedRate) * 8 +
+          (away.bothTwoPlusRate + home.bothTwoPlusRate) * 6,
+      );
+      return {
+        eventId: g.id,
+        label: g.label,
+        date: g.date,
+        state: g.state,
+        detail: g.detail,
+        overUnder: g.overUnder,
+        spread: g.spread,
+        away,
+        home,
+        score,
+      };
+    })
+    .sort((a, b) => b.score - a.score);
+
   // --- 4. Hot NFL Players (Playing This Week) ---
   const hotCandidates: (NflHotPlayer & { strength: number })[] = [];
   for (const agg of byAthlete.values()) {
@@ -671,6 +940,8 @@ export async function getNflAngles(): Promise<NflAnglesReport> {
       teams: firstTdTeams,
       players: firstTdPlayers,
     },
+    threeScorerTeams,
+    twoByTwoShootouts,
     hotPlayers,
     weekMatchups,
     problems,

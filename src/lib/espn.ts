@@ -149,15 +149,46 @@ export function headshotUrl(athleteId: string, sport: Sport, size = 96): string 
   return `https://a.espncdn.com/combiner/i?img=/i/headshots/${sport}/players/full/${athleteId}.png&w=${size}&h=${size}&scale=crop`;
 }
 
-// The NFL slate is a week of the regular season; the NBA's is one day, as YYYYMMDD.
+// NFL postseason rounds mapped to UI week numbers 19–22 (ESPN skips week 4 for Pro Bowl).
+export const NFL_POSTSEASON_ROUNDS = [
+  { week: 19, espnWeek: 1, label: "Wild Card" },
+  { week: 20, espnWeek: 2, label: "Divisional" },
+  { week: 21, espnWeek: 3, label: "Conference" },
+  { week: 22, espnWeek: 5, label: "Super Bowl" },
+] as const;
+
+export function nflWeekLabel(week: number): string {
+  const post = NFL_POSTSEASON_ROUNDS.find((r) => r.week === week);
+  return post ? post.label : `Week ${week}`;
+}
+
+function nflWeekQuery(week?: number): string {
+  if (!week) return "";
+  const post = NFL_POSTSEASON_ROUNDS.find((r) => r.week === week);
+  if (post) return `?seasontype=3&week=${post.espnWeek}`;
+  return `?seasontype=2&week=${week}`;
+}
+
+function nflUiWeekFromData(data: any, requested?: number): number {
+  if (requested) return requested;
+  const espnWeek = data.week?.number ?? 0;
+  if (data.season?.type === 3) {
+    const found = NFL_POSTSEASON_ROUNDS.find((r) => r.espnWeek === espnWeek);
+    return found ? found.week : 19;
+  }
+  return espnWeek;
+}
+
+// The NFL slate is a week (regular season 1–18, postseason 19–22); the NBA's is one day, as YYYYMMDD.
 function scoreboardData(sport: Sport, when: { week?: number; date?: string } = {}, ttl = 15 * SECOND): Promise<any> {
-  const query = when.week ? `?seasontype=2&week=${when.week}` : when.date ? `?dates=${when.date}` : "";
+  const query = sport === "nfl" && when.week ? nflWeekQuery(when.week) : when.date ? `?dates=${when.date}` : "";
   const key = `scoreboard:${sport}:${when.week ?? when.date ?? "current"}:${ttl}`;
   return cached(key, ttl, () => getJson(`${site(sport)}/scoreboard${query}`));
 }
 
-/** Forgets cached NFL scoreboards: one week's (and the current week's), or every week's when none is given. */
-export function forgetScoreboards(week?: number) {
+/** Forgets cached scoreboards: one NFL week (and current), all NFL weeks, or NBA scoreboards. */
+export function forgetScoreboards(week?: number, sport: Sport = "nfl") {
+  if (sport === "nba") return forget("scoreboard:nba:");
   if (week === undefined) return forget("scoreboard:nfl:");
   forget(`scoreboard:nfl:${week}:`);
   forget("scoreboard:nfl:current:");
@@ -193,26 +224,25 @@ export type ScoreGame = Omit<Game, "home" | "away"> & {
 
 export type WeekScores = {
   week: number;
-  /** The regular-season week being played now, or null outside the regular season. */
+  weekLabel: string;
+  /** The regular-season or postseason week being played now, or null in offseason. */
   currentWeek: number | null;
-  /** How many weeks the regular season has. */
+  /** How many weeks the regular season has (18). Postseason rounds live in postseasonWeeks. */
   weeks: number;
+  postseasonWeeks: { week: number; label: string }[];
   games: ScoreGame[];
   /** Abbreviations of the teams with no game this week. */
   byes: string[];
 };
 
-/**
- * Every regular-season game in a week, with each side's points by quarter. Defaults to the current week.
- * A week that's over can pass a longer `ttl`, since its scores won't change.
- */
-export async function getWeekScores(week?: number, ttl?: number): Promise<WeekScores> {
-  const [data, current] = await Promise.all([scoreboardData("nfl", { week }, ttl), week ? scoreboardData("nfl") : null]);
-  const now = current ?? data;
-  const weekNumber: number = data.week?.number ?? week ?? 0;
-  const regular = (data.leagues?.[0]?.calendar ?? []).find((c: any) => String(c.value) === "2");
+export type DayScores = {
+  /** YYYY-MM-DD in US Eastern time. */
+  date: string;
+  games: ScoreGame[];
+};
 
-  const games = (data.events ?? []).map((event: any): ScoreGame => {
+function parseScoreGames(events: any[], weekNumber: number | null): ScoreGame[] {
+  return (events ?? []).map((event: any): ScoreGame => {
     const competition = event.competitions[0];
     const game = toGame(competition, weekNumber);
     const side = (base: TeamSide): ScoreTeam => {
@@ -224,7 +254,6 @@ export async function getWeekScores(week?: number, ttl?: number): Promise<WeekSc
         quarters: (c.linescores ?? []).map((l: any) => num(l.value)),
       };
     };
-    // The scoreboard's spread is the home team's line: +1.5 when the away side is a 1.5-point favourite.
     const odds = competition.odds?.[0];
     return {
       ...game,
@@ -235,13 +264,44 @@ export async function getWeekScores(week?: number, ttl?: number): Promise<WeekSc
       spread: typeof odds?.spread === "number" ? odds.spread : null,
     };
   });
+}
+
+/**
+ * Every game in an NFL week (1–18 regular season, 19–22 playoffs), with each side's points by quarter.
+ * Defaults to the current week.
+ */
+export async function getWeekScores(week?: number, ttl?: number): Promise<WeekScores> {
+  const [data, current] = await Promise.all([scoreboardData("nfl", { week }, ttl), week ? scoreboardData("nfl") : null]);
+  const now = current ?? data;
+  const weekNumber = nflUiWeekFromData(data, week);
+  const regular = (data.leagues?.[0]?.calendar ?? []).find((c: any) => String(c.value) === "2");
+  const games = parseScoreGames(data.events ?? [], weekNumber);
+  const currentWeek =
+    now.season?.type === 2
+      ? (now.week?.number ?? null)
+      : now.season?.type === 3
+        ? nflUiWeekFromData(now)
+        : null;
 
   return {
     week: weekNumber,
-    currentWeek: now.season?.type === 2 ? (now.week?.number ?? null) : null,
+    weekLabel: nflWeekLabel(weekNumber),
+    currentWeek,
     weeks: regular?.entries?.length || 18,
+    postseasonWeeks: NFL_POSTSEASON_ROUNDS.map(({ week: w, label }) => ({ week: w, label })),
     games,
     byes: (data.week?.teamsOnBye ?? []).map((t: any) => t.abbreviation),
+  };
+}
+
+/** Every NBA game on a given YYYY-MM-DD (US Eastern) day, defaulting to ESPN's today. */
+export async function getNbaDayScores(date?: string, ttl?: number): Promise<DayScores> {
+  const compact = date?.replaceAll("-", "");
+  const data = await scoreboardData("nba", { date: compact }, ttl);
+  const resolvedDate: string = data.day?.date ?? date ?? new Date().toISOString().slice(0, 10);
+  return {
+    date: resolvedDate,
+    games: parseScoreGames(data.events ?? [], null),
   };
 }
 

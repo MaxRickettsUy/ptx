@@ -100,10 +100,19 @@ export async function createParlay(input: {
   legs: NewLeg[];
   stake?: Stake;
   labels?: SlipLabels;
+  lockedIn?: boolean;
 }): Promise<string> {
+  const locked = Boolean(input.lockedIn);
+  const labels = input.labels ? labelColumns({ ...input.labels, mock: locked ? false : input.labels.mock }) : undefined;
   const { data, error } = await db()
     .from("parlays")
-    .insert({ name: input.name, notes: input.notes, ...input.stake, ...(input.labels && labelColumns(input.labels)) })
+    .insert({
+      name: input.name,
+      notes: input.notes,
+      ...input.stake,
+      ...labels,
+      ...(locked && { locked_at: new Date().toISOString() }),
+    })
     .select("id")
     .single();
   if (error) throw new Error(error.message);
@@ -739,4 +748,196 @@ export async function saveNbaGameCache(games: NbaGameRow[], players: NbaPlayerGa
       .upsert(players.slice(i, i + 500), { onConflict: "event_id,athlete_id" });
     if (pErr) throw new Error(pErr.message);
   }
+}
+
+/** A mid-week or game-day betting target pinned from the UI or MCP (a player, team stack, or shootout game). */
+export type TargetKind = "player" | "team" | "game";
+
+export type TargetRow = {
+  id: string;
+  sport: Sport;
+  kind: TargetKind;
+  strategy: string | null;
+  athlete_id: string | null;
+  player_name: string | null;
+  team_abbr: string | null;
+  opponent_abbr: string | null;
+  event_id: string | null;
+  game_label: string | null;
+  market: string | null;
+  direction: Direction | null;
+  note: string | null;
+  archived_at: string | null;
+  created_at: string;
+};
+
+export type NewTarget = Omit<TargetRow, "id" | "archived_at" | "created_at">;
+
+/** Active (unarchived) targets, newest first. */
+export async function listTargets(sport?: Sport): Promise<TargetRow[]> {
+  let query = db().from("targets").select("*").is("archived_at", null).order("created_at", { ascending: false });
+  if (sport) query = query.eq("sport", sport);
+  const { data, error } = await query;
+  if (error) throw new Error(error.message);
+  return (data ?? []) as TargetRow[];
+}
+
+/** Adds a target, deduplicating an identical active target (same sport, kind, strategy, athlete/team/event). */
+export async function addTarget(input: NewTarget): Promise<TargetRow> {
+  const existing = await listTargets(input.sport);
+  const dup = existing.find(
+    (t) =>
+      t.kind === input.kind &&
+      (t.strategy ?? null) === (input.strategy ?? null) &&
+      (t.athlete_id ?? null) === (input.athlete_id ?? null) &&
+      (t.team_abbr ?? null) === (input.team_abbr ?? null) &&
+      (t.event_id ?? null) === (input.event_id ?? null) &&
+      (t.market ?? null) === (input.market ?? null),
+  );
+  if (dup) {
+    const { data, error } = await db()
+      .from("targets")
+      .update({
+        note: input.note ?? dup.note,
+        game_label: input.game_label ?? dup.game_label,
+        opponent_abbr: input.opponent_abbr ?? dup.opponent_abbr,
+      })
+      .eq("id", dup.id)
+      .select("*")
+      .single();
+    if (error) throw new Error(error.message);
+    return data as TargetRow;
+  }
+  const { data, error } = await db().from("targets").insert(input).select("*").single();
+  if (error) throw new Error(error.message);
+  return data as TargetRow;
+}
+
+export async function archiveTargets(ids: string[]): Promise<number> {
+  if (ids.length === 0) return 0;
+  const { data, error } = await db()
+    .from("targets")
+    .update({ archived_at: new Date().toISOString() })
+    .in("id", ids)
+    .select("id");
+  if (error) throw new Error(error.message);
+  return data?.length ?? 0;
+}
+
+export type ResearchMetric = {
+  label: string;
+  value: string;
+  tone?: "hit" | "miss" | "neutral";
+};
+
+export type ResearchColumn = {
+  key: string;
+  label: string;
+  align?: "left" | "right";
+};
+
+export type ResearchCandidate = {
+  sport: Sport;
+  kind: TargetKind;
+  label: string;
+  sub?: string;
+  strategy?: string;
+  athleteId?: string;
+  playerName?: string;
+  team?: string;
+  opponent?: string;
+  eventId?: string;
+  gameLabel?: string;
+  market?: string;
+  direction?: Direction;
+  note?: string;
+};
+
+export type ResearchCardRow = {
+  id: string;
+  sport: Sport | "all";
+  title: string;
+  thesis: string;
+  strategy: string | null;
+  metrics: ResearchMetric[];
+  columns: ResearchColumn[];
+  rows: Record<string, string | number | null>[];
+  candidates: ResearchCandidate[];
+  sources: PickSource[];
+  model: string | null;
+  pinned: boolean;
+  archived_at: string | null;
+  created_at: string;
+};
+
+export type NewResearchCard = Omit<ResearchCardRow, "id" | "archived_at" | "created_at">;
+
+function readArray<T>(value: unknown): T[] {
+  return Array.isArray(value) ? (value as T[]) : [];
+}
+
+/** Active research cards for the Stats Lab tab, pinned first then newest first. */
+export async function listResearchCards(sport?: Sport | "all"): Promise<ResearchCardRow[]> {
+  let query = db()
+    .from("research_cards")
+    .select("*")
+    .is("archived_at", null)
+    .order("pinned", { ascending: false })
+    .order("created_at", { ascending: false })
+    .limit(50);
+  if (sport && sport !== "all") query = query.in("sport", [sport, "all"]);
+  const { data, error } = await query;
+  if (error) throw new Error(error.message);
+  return (data ?? []).map((row) => ({
+    ...row,
+    sport: row.sport as Sport | "all",
+    metrics: readArray<ResearchMetric>(row.metrics),
+    columns: readArray<ResearchColumn>(row.columns),
+    rows: readArray<Record<string, string | number | null>>(row.rows),
+    candidates: readArray<ResearchCandidate>(row.candidates),
+    sources: readSources(row.sources),
+  }));
+}
+
+export async function saveResearchCard(input: NewResearchCard): Promise<ResearchCardRow> {
+  const { data, error } = await db()
+    .from("research_cards")
+    .insert({
+      sport: input.sport,
+      title: input.title,
+      thesis: input.thesis,
+      strategy: input.strategy,
+      metrics: input.metrics as unknown as Json,
+      columns: input.columns as unknown as Json,
+      rows: input.rows as unknown as Json,
+      candidates: input.candidates as unknown as Json,
+      sources: input.sources as unknown as Json,
+      model: input.model,
+      pinned: input.pinned,
+    })
+    .select("*")
+    .single();
+  if (error) throw new Error(error.message);
+  return {
+    ...data,
+    sport: data.sport as Sport | "all",
+    metrics: readArray<ResearchMetric>(data.metrics),
+    columns: readArray<ResearchColumn>(data.columns),
+    rows: readArray<Record<string, string | number | null>>(data.rows),
+    candidates: readArray<ResearchCandidate>(data.candidates),
+    sources: readSources(data.sources),
+  };
+}
+
+export async function setResearchCardPinned(id: string, pinned: boolean): Promise<void> {
+  const { error } = await db().from("research_cards").update({ pinned }).eq("id", id);
+  if (error) throw new Error(error.message);
+}
+
+export async function archiveResearchCard(id: string): Promise<void> {
+  const { error } = await db()
+    .from("research_cards")
+    .update({ archived_at: new Date().toISOString() })
+    .eq("id", id);
+  if (error) throw new Error(error.message);
 }

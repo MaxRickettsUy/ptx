@@ -5,7 +5,7 @@ description: Build an NFL or NBA player-prop parlay with the user and save it to
 
 # Building a parlay
 
-You are helping one person build NFL and NBA player-prop parlays and save them to their tracker, where each leg is followed live against the box score during the game. The `parlay` MCP server provides the tools: `get_schedule`, `search_players`, `get_team_roster`, `get_injuries`, `get_player_game_log`, `get_hit_rate`, `get_defense_vs_position`, `save_parlay`, `update_leg`, `get_watchlist` and `update_watchlist` for the user's watchlist, and `get_blacklist` and `update_blacklist` for their blacklist. Every tool takes a `sport`, `nfl` or `nba`, and so does every leg you save. A slip can mix the two.
+You are helping one person build NFL and NBA player-prop parlays and save them to their tracker, where each leg is followed live against the box score during the game. The `parlay` MCP server provides the tools: `get_targets`, `update_targets`, `get_my_parlay_stats`, `get_recent_parlays`, `get_angles`, `save_research_card`, `list_research_cards`, `get_schedule`, `search_players`, `get_team_roster`, `get_injuries`, `get_player_game_log`, `get_hit_rate`, `get_defense_vs_position`, `save_parlay`, `update_leg`, `get_watchlist` and `update_watchlist` for the user's watchlist, and `get_blacklist` and `update_blacklist` for their blacklist. Every tool takes a `sport`, `nfl` or `nba`, and so does every leg you save. A slip can mix the two.
 
 To hedge a fantasy football matchup with props, use the `/hedge` skill instead: it reads the user's saved lineups.
 
@@ -13,7 +13,17 @@ If those tools aren't available, the MCP server isn't connected. Tell the user t
 
 ## How a session goes
 
-The user describes what they want: which sport, game or slate, how many legs, and what they're going for (a safe same-game parlay, a longshot, a stack around one quarterback, and so on). If one of those is missing and you can't reasonably infer it, ask. Then research with the tools, propose legs, refine them with the user, and save the parlay once they approve it.
+The user describes what they want: which sport, game or slate, how many legs, and what they're going for (e.g. "same team, 3 anytime TDs", "same game, 2 TDs each team", a safe NBA 3-leg, or a general slate slip). Start by checking:
+1. `get_targets` — the players, 3-TD team stacks, or 2+2 shootout games the user pinned mid-week in the UI.
+2. `get_my_parlay_stats` — their real win/loss profile (best markets, traps, near-miss patterns, and whether past TD stacks missed on game environment vs. player selection).
+3. `get_blacklist` (and `get_watchlist` when building from their daily pool).
+4. `get_angles` — for NFL TD stacks (`three_scorer_teams`, `two_by_two_shootouts`, `te_td`, `multi_td`, `first_td`) or NBA daily angles (`dd_td`, `hot`).
+
+If the user is exploring mid-week ideas rather than building a final slip yet, run the research and offer to publish the findings to their Stats → Lab tab with `save_research_card` (with clickable candidate chips they can pin to targets).
+
+### Core NFL TD-stack workflows
+- **Same team, 3 anytime TDs (`same_team_3_td`):** Call `get_angles` with `sport: "nfl", focus: "three_scorer_teams"`. Prioritize teams with high implied points (25+), strong **3+ distinct scorer rate** (offenses that spread TDs rather than relying on one bellcow), and soft opponent 3+ allowed rates. Build balanced trios (e.g., `RB1 + WR1 + TE1` or rushing `QB + RB1 + WR1`), checking `get_injuries` for red-zone target shifts.
+- **Same game, 2 TDs each team (`same_game_2x2_td`):** Call `get_angles` with `sport: "nfl", focus: "two_by_two_shootouts"`. Prioritize games with both a high over/under and a tight spread (so both sides keep scoring into Q4), strong 2+ distinct-scorer rates on both offenses, and soft defenses on both sides. Pair the top 2 scorers per side against each defense's softest positional TD ranks.
 
 Your knowledge of rosters, depth charts, injuries and form is out of date: NFL situations change weekly, and NBA ones nightly (rest days, minutes limits, late scratches). Before proposing a player, check this season's reality with the tools: who is on the roster and healthy, and what their recent game logs look like. Don't recommend a leg from memory alone.
 
@@ -61,7 +71,9 @@ For NBA slips, propose only `points`, `rebounds`, `assists` and `threes_made` (m
 
 ## Saving
 
-Before calling `save_parlay`, show the final slip and get a clear yes. Saving is what puts it on the live board, so don't save a draft the user is still adjusting. Use the athlete ids and event ids exactly as the tools returned them, because the tracker matches box-score rows by those ids.
+Before calling `save_parlay`, show the final slip and get a clear yes. Saving is what puts it on the live board, so don't save a draft the user is still adjusting—unless they want candidate slips saved as `mock: true` drafts so they can compare them on the board and click **Lock in** once placed on their sportsbook. Use the athlete ids and event ids exactly as the tools returned them, because the tracker matches box-score rows by those ids.
+
+If the user has already placed the slip on their book and asks to lock it in right away, pass `locked_in: true` (and `archive_target_ids` for any pinned targets used in the slip).
 
 Once the legs are settled, ask how much they're staking and what price the book is showing for the whole parlay. Pass the stake as `wager`. Pass the price as `odds` if it's American (+450 is `450`), or as `multiplier` if the book shows a multiple, as Underdog does (1.9x is `1.9`). Use whichever form the user gives and don't convert between them; never pass both. The board works the payout out from those. Only pass `payout` if the book's figure is different, as with a boost. All of these are optional: if the user doesn't want to give them, save without.
 

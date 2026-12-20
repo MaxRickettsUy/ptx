@@ -1,9 +1,9 @@
 import "server-only";
 
-import { listPlayers } from "./db";
+import { listPlayers, listTargets, type TargetRow } from "./db";
 import { getGameStats, getInjuries, getNbaRecentGames, getScoreboard, headshotUrl, playerUrl, type Game, type RecentGame } from "./espn";
 import type { GameState } from "./grade";
-import type { PlayerLine } from "./stats";
+import type { PlayerLine, Sport } from "./stats";
 
 const RECENT_GAMES = 5;
 
@@ -39,13 +39,19 @@ export type WatchPlayer = {
   averages: (WatchLine & { minutes: number; games: number }) | null;
 };
 
-/** A player on the blacklist: never proposed in a parlay. */
-export type BlacklistedPlayer = Pick<WatchPlayer, "athleteId" | "name" | "position" | "team" | "teamLogo" | "headshot" | "espnUrl" | "notes">;
+/** A player on the blacklist or NFL watchlist. */
+export type ListedPlayer = Pick<WatchPlayer, "athleteId" | "name" | "position" | "team" | "teamLogo" | "headshot" | "espnUrl" | "notes"> & {
+  sport: Sport;
+};
+
+export type BlacklistedPlayer = ListedPlayer;
 
 export type Watchlist = {
   /** The NBA day shown, YYYY-MM-DD. */
   date: string | null;
+  targets: TargetRow[];
   players: WatchPlayer[];
+  nflPlayers: ListedPlayer[];
   blacklist: BlacklistedPlayer[];
   anyLive: boolean;
   problems: string[];
@@ -93,12 +99,17 @@ function toWatchGame(game: Game, team: string): WatchGame {
 // The order games are worth looking at: live, then still to tip off, then finished, then no game.
 const STATE_RANK: Record<GameState, number> = { in: 0, pre: 1, post: 2 };
 
-/** The NBA watchlist joined with today's games, live box-score lines, injuries and recent form. */
+/** The watchlist, game-day targets, and blacklist joined with today's NBA games, injuries and recent form. */
 export async function getWatchlist(): Promise<Watchlist> {
   const problems: string[] = [];
-  const [rows, blocked, slate] = await Promise.all([
+  const [rows, nflRows, blocked, targets, slate] = await Promise.all([
     listPlayers("watchlist", "nba"),
-    listPlayers("blacklist", "nba"),
+    listPlayers("watchlist", "nfl"),
+    listPlayers("blacklist"),
+    listTargets().catch((error: Error) => {
+      problems.push(`Targets unavailable: ${error.message}`);
+      return [] as TargetRow[];
+    }),
     getScoreboard("nba").catch((error: Error) => {
       problems.push(`Today's NBA scoreboard unavailable: ${error.message}`);
       return { date: null, games: [] as Game[] };
@@ -148,19 +159,24 @@ export async function getWatchlist(): Promise<Watchlist> {
     return rank(a) - rank(b) || (a.game && b.game ? Date.parse(a.game.date) - Date.parse(b.game.date) : 0) || a.name.localeCompare(b.name);
   });
 
+  const toListed = (row: (typeof blocked)[number]): ListedPlayer => ({
+    sport: row.sport,
+    athleteId: row.athlete_id,
+    name: row.player_name,
+    position: row.player_position,
+    team: row.team_abbr,
+    teamLogo: `/team-logos/${row.sport}/${row.team_abbr.toLowerCase()}.png`,
+    headshot: headshotUrl(row.athlete_id, row.sport),
+    espnUrl: playerUrl(row.athlete_id, row.sport),
+    notes: row.notes,
+  });
+
   return {
     date: slate.date,
+    targets,
     players,
-    blacklist: blocked.map((row) => ({
-      athleteId: row.athlete_id,
-      name: row.player_name,
-      position: row.player_position,
-      team: row.team_abbr,
-      teamLogo: `/team-logos/nba/${row.team_abbr.toLowerCase()}.png`,
-      headshot: headshotUrl(row.athlete_id, "nba"),
-      espnUrl: playerUrl(row.athlete_id, "nba"),
-      notes: row.notes,
-    })),
+    nflPlayers: nflRows.map(toListed),
+    blacklist: blocked.map(toListed),
     anyLive: players.some((p) => p.game?.state === "in"),
     problems,
     fetchedAt: new Date().toISOString(),

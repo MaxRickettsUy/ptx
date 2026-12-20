@@ -680,6 +680,113 @@ export type Database = {
         }
         Relationships: []
       }
+      research_cards: {
+        Row: {
+          archived_at: string | null
+          candidates: Json
+          columns: Json
+          created_at: string
+          id: string
+          metrics: Json
+          model: string | null
+          pinned: boolean
+          rows: Json
+          sources: Json
+          sport: string
+          strategy: string | null
+          thesis: string
+          title: string
+        }
+        ComputedFields: never
+        Insert: {
+          archived_at?: string | null
+          candidates?: Json
+          columns?: Json
+          created_at?: string
+          id?: string
+          metrics?: Json
+          model?: string | null
+          pinned?: boolean
+          rows?: Json
+          sources?: Json
+          sport: string
+          strategy?: string | null
+          thesis: string
+          title: string
+        }
+        Update: {
+          archived_at?: string | null
+          candidates?: Json
+          columns?: Json
+          created_at?: string
+          id?: string
+          metrics?: Json
+          model?: string | null
+          pinned?: boolean
+          rows?: Json
+          sources?: Json
+          sport?: string
+          strategy?: string | null
+          thesis?: string
+          title?: string
+        }
+        Relationships: []
+      }
+      targets: {
+        Row: {
+          archived_at: string | null
+          athlete_id: string | null
+          created_at: string
+          direction: string | null
+          event_id: string | null
+          game_label: string | null
+          id: string
+          kind: string
+          market: string | null
+          note: string | null
+          opponent_abbr: string | null
+          player_name: string | null
+          sport: string
+          strategy: string | null
+          team_abbr: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          archived_at?: string | null
+          athlete_id?: string | null
+          created_at?: string
+          direction?: string | null
+          event_id?: string | null
+          game_label?: string | null
+          id?: string
+          kind: string
+          market?: string | null
+          note?: string | null
+          opponent_abbr?: string | null
+          player_name?: string | null
+          sport: string
+          strategy?: string | null
+          team_abbr?: string | null
+        }
+        Update: {
+          archived_at?: string | null
+          athlete_id?: string | null
+          created_at?: string
+          direction?: string | null
+          event_id?: string | null
+          game_label?: string | null
+          id?: string
+          kind?: string
+          market?: string | null
+          note?: string | null
+          opponent_abbr?: string | null
+          player_name?: string | null
+          sport?: string
+          strategy?: string | null
+          team_abbr?: string | null
+        }
+        Relationships: []
+      }
       total_predictions: {
         Row: {
           created_at: string
