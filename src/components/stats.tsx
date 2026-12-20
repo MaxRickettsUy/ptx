@@ -11,7 +11,7 @@ import { NflStatsView, type NflAnglesViewData } from "@/components/stats-nfl";
 import { MyParlaysView } from "@/components/stats-parlays";
 import { Sidebar, SidebarContent, SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { useStoredFlag } from "@/hooks/use-stored-flag";
-import type { ResearchCardRow } from "@/lib/db";
+import type { ResearchCardRow, TargetRow } from "@/lib/db";
 import type { MyParlaysReport, SportFilter } from "@/lib/parlay-stats";
 import { cn } from "@/lib/utils";
 
@@ -122,6 +122,32 @@ export function Stats() {
   async function archiveLabCard(id: string) {
     const res = await fetch(`/api/research?id=${encodeURIComponent(id)}`, { method: "DELETE" });
     if (res.ok) void loadLab();
+  }
+
+  function handleNflTargetAdded(target: TargetRow) {
+    setNfl((cur) => {
+      if (!cur) return cur;
+      const existing = cur.targets ?? [];
+      return { ...cur, targets: [target, ...existing.filter((t) => t.id !== target.id)] };
+    });
+  }
+
+  function handleNflTargetRemoved(id: string | null) {
+    if (!id) return;
+    setNfl((cur) => (cur ? { ...cur, targets: (cur.targets ?? []).filter((t) => t.id !== id) } : cur));
+  }
+
+  function handleNbaTargetAdded(target: TargetRow) {
+    setNba((cur) => {
+      if (!cur) return cur;
+      const existing = cur.targets ?? [];
+      return { ...cur, targets: [target, ...existing.filter((t) => t.id !== target.id)] };
+    });
+  }
+
+  function handleNbaTargetRemoved(id: string | null) {
+    if (!id) return;
+    setNba((cur) => (cur ? { ...cur, targets: (cur.targets ?? []).filter((t) => t.id !== id) } : cur));
   }
 
   const activeFetchedAt =
@@ -268,7 +294,11 @@ export function Stats() {
 
             {tab === "nfl" &&
               (nfl ? (
-                <NflStatsView data={nfl} />
+                <NflStatsView
+                  data={nfl}
+                  onTargetAdded={handleNflTargetAdded}
+                  onTargetRemoved={handleNflTargetRemoved}
+                />
               ) : (
                 !activeError && (
                   <p className="py-32 text-center type-caption text-muted-foreground">
@@ -279,7 +309,11 @@ export function Stats() {
 
             {tab === "nba" &&
               (nba ? (
-                <NbaStatsView data={nba} />
+                <NbaStatsView
+                  data={nba}
+                  onTargetAdded={handleNbaTargetAdded}
+                  onTargetRemoved={handleNbaTargetRemoved}
+                />
               ) : (
                 !activeError && (
                   <p className="py-32 text-center type-caption text-muted-foreground">

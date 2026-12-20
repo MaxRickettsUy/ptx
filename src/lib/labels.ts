@@ -1,6 +1,6 @@
 // The marks a slip can carry, shared by the server, the MCP tool and the card.
 
-export type Model = "claude" | "chatgpt";
+export type Model = "claude" | "chatgpt" | "gemini";
 
 /** `model` is which model proposed or shaped the legs, or null when the user dictated the whole slip. */
 export type SlipLabels = { human: boolean; model: Model | null; mock: boolean };
@@ -8,6 +8,7 @@ export type SlipLabels = { human: boolean; model: Model | null; mock: boolean };
 export const MODELS: { key: Model; name: string }[] = [
   { key: "claude", name: "Claude" },
   { key: "chatgpt", name: "ChatGPT" },
+  { key: "gemini", name: "Gemini" },
 ];
 
 export function isModel(value: unknown): value is Model {

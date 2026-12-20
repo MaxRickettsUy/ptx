@@ -67,7 +67,15 @@ const HOT_LABELS: Record<"all" | NbaHotCategory, string> = {
 
 type DefSort = "ptsAllowed" | "threesAllowed" | "rebAllowed" | "astAllowed" | "combinedPpg";
 
-export function NbaStatsView({ data }: { data: NbaAnglesViewData }) {
+export function NbaStatsView({
+  data,
+  onTargetAdded,
+  onTargetRemoved,
+}: {
+  data: NbaAnglesViewData;
+  onTargetAdded?: (target: TargetRow) => void;
+  onTargetRemoved?: (id: string | null) => void;
+}) {
   const [radarMode, setRadarMode] = useState<"td" | "dd">("td");
   const [tonightOnly, setTonightOnly] = useState(data.tonightGamesCount > 0);
   const [hideBlacklisted, setHideBlacklisted] = useState(true);
@@ -75,7 +83,8 @@ export function NbaStatsView({ data }: { data: NbaAnglesViewData }) {
   const [defSort, setDefSort] = useState<DefSort>("threesAllowed");
   const edges = data.personalEdges?.players ?? {};
   const targets = data.targets ?? [];
-  const isPinned = (athleteId: string) => targets.some((t) => t.kind === "player" && t.athlete_id === athleteId);
+  const findTargetId = (athleteId: string) =>
+    targets.find((t) => t.kind === "player" && t.athlete_id === athleteId)?.id ?? null;
 
   const filterPlayer = <T extends { playingTonight: boolean; onBlacklist: boolean }>(list: T[]) =>
     list.filter((p) => (!tonightOnly || p.playingTonight) && (!hideBlacklisted || !p.onBlacklist));
@@ -195,7 +204,9 @@ export function NbaStatsView({ data }: { data: NbaAnglesViewData }) {
                     p={p}
                     mode={radarMode}
                     record={edges[`nba:${p.athleteId}`]}
-                    pinned={isPinned(p.athleteId)}
+                    targetId={findTargetId(p.athleteId)}
+                    onTargetAdded={onTargetAdded}
+                    onTargetRemoved={onTargetRemoved}
                   />
                 ))}
               </tbody>
@@ -300,7 +311,9 @@ export function NbaStatsView({ data }: { data: NbaAnglesViewData }) {
                     />
                     <PinTargetButton
                       compact
-                      pinned={isPinned(p.athleteId)}
+                      targetId={findTargetId(p.athleteId)}
+                      onPinned={onTargetAdded}
+                      onUnpinned={onTargetRemoved}
                       payload={{
                         sport: "nba",
                         kind: "player",
@@ -445,12 +458,16 @@ function DdTdRow({
   p,
   mode,
   record,
-  pinned,
+  targetId,
+  onTargetAdded,
+  onTargetRemoved,
 }: {
   p: NbaDdTdCandidate;
   mode: "td" | "dd";
   record?: { hits: number; losses: number; legs: number; hitRate: number };
-  pinned: boolean;
+  targetId: string | null;
+  onTargetAdded?: (target: TargetRow) => void;
+  onTargetRemoved?: (id: string | null) => void;
 }) {
   return (
     <tr className="even:bg-card hover:bg-muted/40">
@@ -531,7 +548,9 @@ function DdTdRow({
           />
           <PinTargetButton
             compact
-            pinned={pinned}
+            targetId={targetId}
+            onPinned={onTargetAdded}
+            onUnpinned={onTargetRemoved}
             payload={{
               sport: "nba",
               kind: "player",

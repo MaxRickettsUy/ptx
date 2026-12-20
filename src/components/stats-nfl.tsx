@@ -61,7 +61,15 @@ function formatSpread(spread: number | null): string {
 
 type TdMode = "stack3" | "shootout2x2" | "te" | "multi" | "first";
 
-export function NflStatsView({ data }: { data: NflAnglesViewData }) {
+export function NflStatsView({
+  data,
+  onTargetAdded,
+  onTargetRemoved,
+}: {
+  data: NflAnglesViewData;
+  onTargetAdded?: (target: TargetRow) => void;
+  onTargetRemoved?: (id: string | null) => void;
+}) {
   const [tdMode, setTdMode] = useState<TdMode>("stack3");
   const edges = data.personalEdges?.players ?? {};
   const tdMarketEdge = data.personalEdges?.markets?.["nfl:touchdowns"];
@@ -69,12 +77,12 @@ export function NflStatsView({ data }: { data: NflAnglesViewData }) {
   const blockSet = new Set(data.blacklistIds ?? []);
   const targets = data.targets ?? [];
 
-  const isPlayerPinned = (athleteId: string, strategy?: string) =>
-    targets.some((t) => t.kind === "player" && t.athlete_id === athleteId && (!strategy || t.strategy === strategy));
-  const isTeamPinned = (team: string, strategy: string) =>
-    targets.some((t) => t.kind === "team" && t.team_abbr === team && t.strategy === strategy);
-  const isGamePinned = (eventId: string, strategy: string) =>
-    targets.some((t) => t.kind === "game" && t.event_id === eventId && t.strategy === strategy);
+  const findPlayerTargetId = (athleteId: string, strategy?: string) =>
+    targets.find((t) => t.kind === "player" && t.athlete_id === athleteId && (!strategy || t.strategy === strategy))?.id ?? null;
+  const findTeamTargetId = (team: string, strategy: string) =>
+    targets.find((t) => t.kind === "team" && t.team_abbr === team && t.strategy === strategy)?.id ?? null;
+  const findGameTargetId = (eventId: string, strategy: string) =>
+    targets.find((t) => t.kind === "game" && t.event_id === eventId && t.strategy === strategy)?.id ?? null;
 
   return (
     <div className="space-y-12">
@@ -172,7 +180,9 @@ export function NflStatsView({ data }: { data: NflAnglesViewData }) {
                     </div>
                   </div>
                   <PinTargetButton
-                    pinned={isTeamPinned(t.team, "same_team_3_td")}
+                    targetId={findTeamTargetId(t.team, "same_team_3_td")}
+                    onPinned={onTargetAdded}
+                    onUnpinned={onTargetRemoved}
                     label="Pin 3-TD team"
                     payload={{
                       sport: "nfl",
@@ -227,7 +237,9 @@ export function NflStatsView({ data }: { data: NflAnglesViewData }) {
                       gameLabel={t.gameLabel}
                       strategy="same_team_3_td"
                       record={edges[`nfl:${c.athleteId}`]}
-                      pinned={isPlayerPinned(c.athleteId, "same_team_3_td")}
+                      targetId={findPlayerTargetId(c.athleteId, "same_team_3_td")}
+                      onTargetAdded={onTargetAdded}
+                      onTargetRemoved={onTargetRemoved}
                       onWatchlist={watchSet.has(c.athleteId)}
                       onBlacklist={blockSet.has(c.athleteId)}
                     />
@@ -255,7 +267,9 @@ export function NflStatsView({ data }: { data: NflAnglesViewData }) {
                     </p>
                   </div>
                   <PinTargetButton
-                    pinned={isGamePinned(g.eventId, "same_game_2x2_td")}
+                    targetId={findGameTargetId(g.eventId, "same_game_2x2_td")}
+                    onPinned={onTargetAdded}
+                    onUnpinned={onTargetRemoved}
                     label="Pin 2+2 game"
                     payload={{
                       sport: "nfl",
@@ -316,7 +330,9 @@ export function NflStatsView({ data }: { data: NflAnglesViewData }) {
                             gameLabel={g.label}
                             strategy="same_game_2x2_td"
                             record={edges[`nfl:${c.athleteId}`]}
-                            pinned={isPlayerPinned(c.athleteId, "same_game_2x2_td")}
+                            targetId={findPlayerTargetId(c.athleteId, "same_game_2x2_td")}
+                            onTargetAdded={onTargetAdded}
+                            onTargetRemoved={onTargetRemoved}
                             onWatchlist={watchSet.has(c.athleteId)}
                             onBlacklist={blockSet.has(c.athleteId)}
                           />
@@ -387,7 +403,9 @@ export function NflStatsView({ data }: { data: NflAnglesViewData }) {
                       <td className="px-3 py-2.5 text-right">
                         <PinTargetButton
                           compact
-                          pinned={isPlayerPinned(t.athleteId, "te_td")}
+                          targetId={findPlayerTargetId(t.athleteId, "te_td")}
+                          onPinned={onTargetAdded}
+                          onUnpinned={onTargetRemoved}
                           payload={{
                             sport: "nfl",
                             kind: "player",
@@ -501,7 +519,9 @@ export function NflStatsView({ data }: { data: NflAnglesViewData }) {
                     <td className="px-3 py-2.5 text-right">
                       <PinTargetButton
                         compact
-                        pinned={isPlayerPinned(p.athleteId, "multi_td")}
+                        targetId={findPlayerTargetId(p.athleteId, "multi_td")}
+                        onPinned={onTargetAdded}
+                        onUnpinned={onTargetRemoved}
                         payload={{
                           sport: "nfl",
                           kind: "player",
@@ -606,7 +626,9 @@ export function NflStatsView({ data }: { data: NflAnglesViewData }) {
                       <td className="px-3 py-2 text-right">
                         <PinTargetButton
                           compact
-                          pinned={isPlayerPinned(p.athleteId, "first_td")}
+                          targetId={findPlayerTargetId(p.athleteId, "first_td")}
+                          onPinned={onTargetAdded}
+                          onUnpinned={onTargetRemoved}
                           payload={{
                             sport: "nfl",
                             kind: "player",
@@ -680,7 +702,9 @@ export function NflStatsView({ data }: { data: NflAnglesViewData }) {
                 <PinTargetButton
                   compact
                   label="Pin"
-                  pinned={isPlayerPinned(p.athleteId)}
+                  targetId={findPlayerTargetId(p.athleteId)}
+                  onPinned={onTargetAdded}
+                  onUnpinned={onTargetRemoved}
                   payload={{
                     sport: "nfl",
                     kind: "player",
@@ -763,7 +787,9 @@ function StackCandidateRow({
   gameLabel,
   strategy,
   record,
-  pinned,
+  targetId,
+  onTargetAdded,
+  onTargetRemoved,
   onWatchlist,
   onBlacklist,
 }: {
@@ -773,7 +799,9 @@ function StackCandidateRow({
   gameLabel: string;
   strategy: "same_team_3_td" | "same_game_2x2_td";
   record?: { hits: number; losses: number; legs: number; hitRate: number };
-  pinned: boolean;
+  targetId: string | null;
+  onTargetAdded?: (target: TargetRow) => void;
+  onTargetRemoved?: (id: string | null) => void;
   onWatchlist: boolean;
   onBlacklist: boolean;
 }) {
@@ -818,7 +846,9 @@ function StackCandidateRow({
         />
         <PinTargetButton
           compact
-          pinned={pinned}
+          targetId={targetId}
+          onPinned={onTargetAdded}
+          onUnpinned={onTargetRemoved}
           payload={{
             sport: "nfl",
             kind: "player",

@@ -13,7 +13,7 @@ import {
   Ticket,
 } from "lucide-react";
 import Link from "next/link";
-import { SiClaude } from "react-icons/si";
+import { SiClaude, SiGooglegemini } from "react-icons/si";
 import { useSearchParams } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { SportsBanner } from "./board-banner";
@@ -837,6 +837,7 @@ function Predictions({ id, title, predictions: unsorted }: { id: string; title: 
                     </span>
                   </span>
                   {p.model === "claude" && <SiClaude role="img" aria-label="Claude's pick" className="size-4 shrink-0 self-start text-[#D97757]" />}
+                  {p.model === "gemini" && <SiGooglegemini role="img" aria-label="Gemini's pick" className="size-4 shrink-0 self-start text-[#4285F4]" />}
                 </div>
                 {p.note && <PredictionDialog prediction={p} />}
                 <div className="mt-auto flex flex-wrap items-center justify-between gap-3 border-t pt-3 type-fine tabular-nums">
@@ -887,6 +888,7 @@ function PredictionDialog({ prediction: p }: { prediction: Prediction }) {
                 {p.name}
               </PlayerLink>
               {p.model === "claude" && <SiClaude role="img" aria-label="Claude's pick" className="size-4 shrink-0 text-[#D97757]" />}
+              {p.model === "gemini" && <SiGooglegemini role="img" aria-label="Gemini's pick" className="size-4 shrink-0 text-[#4285F4]" />}
             </DialogTitle>
             <span className="flex min-w-0 items-center gap-1.5 type-fine text-muted-foreground">
               {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -1163,6 +1165,8 @@ function TotalPickLine({ pick, onInspect }: { pick: TotalPick; onInspect?: () =>
     <div className="score-extra" title={pick.note ?? undefined}>
       {pick.model === "claude" ? (
         <SiClaude role="img" aria-label="Claude's pick" className="size-3.5 shrink-0 text-[#D97757]" />
+      ) : pick.model === "gemini" ? (
+        <SiGooglegemini role="img" aria-label="Gemini's pick" className="size-3.5 shrink-0 text-[#4285F4]" />
       ) : (
         <span className="shrink-0 text-muted-foreground">Pick</span>
       )}

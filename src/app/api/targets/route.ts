@@ -1,8 +1,10 @@
-import { addTarget, archiveTargets, listTargets, type NewTarget, type TargetKind } from "@/lib/db";
+import { addTarget, archiveMatchingTargets, archiveTargets, listTargets, type NewTarget, type TargetKind } from "@/lib/db";
 import type { Direction } from "@/lib/grade";
 import type { Sport } from "@/lib/stats";
 
 const VALID_KINDS = new Set<TargetKind>(["player", "team", "game"]);
+
+const clean = (v: unknown): string | null => (typeof v === "string" && v.trim() ? v.trim() : null);
 
 export async function GET(request: Request) {
   try {
@@ -26,16 +28,16 @@ export async function POST(request: Request) {
     const input: NewTarget = {
       sport,
       kind,
-      strategy: typeof body.strategy === "string" && body.strategy.trim() ? body.strategy.trim() : null,
-      athlete_id: typeof body.athleteId === "string" && body.athleteId.trim() ? body.athleteId.trim() : null,
-      player_name: typeof body.playerName === "string" && body.playerName.trim() ? body.playerName.trim() : null,
-      team_abbr: typeof body.team === "string" && body.team.trim() ? body.team.trim().toUpperCase() : null,
-      opponent_abbr: typeof body.opponent === "string" && body.opponent.trim() ? body.opponent.trim().toUpperCase() : null,
-      event_id: typeof body.eventId === "string" && body.eventId.trim() ? body.eventId.trim() : null,
-      game_label: typeof body.gameLabel === "string" && body.gameLabel.trim() ? body.gameLabel.trim() : null,
-      market: typeof body.market === "string" && body.market.trim() ? body.market.trim() : null,
+      strategy: clean(body.strategy),
+      athlete_id: clean(body.athleteId),
+      player_name: clean(body.playerName),
+      team_abbr: clean(body.team)?.toUpperCase() ?? null,
+      opponent_abbr: clean(body.opponent)?.toUpperCase() ?? null,
+      event_id: clean(body.eventId),
+      game_label: clean(body.gameLabel),
+      market: clean(body.market),
       direction,
-      note: typeof body.note === "string" && body.note.trim() ? body.note.trim() : null,
+      note: clean(body.note),
     };
     const target = await addTarget(input);
     return Response.json({ target });
@@ -48,14 +50,30 @@ export async function DELETE(request: Request) {
   try {
     const idParam = new URL(request.url).searchParams.get("id");
     let ids: string[] = idParam ? [idParam] : [];
-    if (ids.length === 0) {
-      const body = await request.json().catch(() => null);
-      if (Array.isArray(body?.ids)) ids = body.ids.filter((x: unknown): x is string => typeof x === "string");
-      else if (typeof body?.id === "string") ids = [body.id];
+    const body = ids.length === 0 ? await request.json().catch(() => null) : null;
+    if (ids.length === 0 && body) {
+      if (Array.isArray(body.ids)) ids = body.ids.filter((x: unknown): x is string => typeof x === "string");
+      else if (typeof body.id === "string") ids = [body.id];
     }
-    if (ids.length === 0) return Response.json({ error: "Target id is required." }, { status: 400 });
-    const archived = await archiveTargets(ids);
-    return Response.json({ archived });
+    if (ids.length > 0) {
+      const archived = await archiveTargets(ids);
+      return Response.json({ archived });
+    }
+    const sport: Sport | null = body?.sport === "nfl" || body?.sport === "nba" ? body.sport : null;
+    const kind: TargetKind | null = VALID_KINDS.has(body?.kind) ? body.kind : null;
+    if (sport && kind) {
+      const archived = await archiveMatchingTargets({
+        sport,
+        kind,
+        strategy: clean(body.strategy),
+        athlete_id: clean(body.athleteId),
+        team_abbr: clean(body.team)?.toUpperCase() ?? null,
+        event_id: clean(body.eventId),
+        market: clean(body.market),
+      });
+      return Response.json({ archived });
+    }
+    return Response.json({ error: "Target id or matching target payload is required." }, { status: 400 });
   } catch (error) {
     return Response.json({ error: (error as Error).message }, { status: 500 });
   }

@@ -1,7 +1,7 @@
 "use client";
 
 import { Archive, ExternalLink, Pin, Sparkles } from "lucide-react";
-import { SiClaude } from "react-icons/si";
+import { SiClaude, SiGooglegemini } from "react-icons/si";
 import { BsOpenai } from "react-icons/bs";
 import { PinTargetButton, strategyLabel } from "@/components/quick-actions";
 import { Badge } from "@/components/ui/badge";
@@ -56,6 +56,7 @@ export function StatsLabView({
                     )}
                     {card.model === "claude" && <SiClaude aria-label="Claude" className="size-3.5 text-[#D97757]" />}
                     {card.model === "chatgpt" && <BsOpenai aria-label="ChatGPT" className="size-3.5 text-foreground" />}
+                    {card.model === "gemini" && <SiGooglegemini aria-label="Gemini" className="size-3.5 text-[#4285F4]" />}
                     <span className="type-fine text-muted-foreground">
                       {new Date(card.created_at).toLocaleDateString([], { month: "short", day: "numeric" })}
                     </span>

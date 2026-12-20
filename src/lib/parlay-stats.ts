@@ -198,6 +198,7 @@ function builderLabel(parlay: ParlayRow): string {
   if (parlay.by_human) return "You";
   if (model === "claude") return "Claude";
   if (model === "chatgpt") return "ChatGPT";
+  if (model === "gemini") return "Gemini";
   return "Other";
 }
 
@@ -209,7 +210,7 @@ function sizeBucket(legCount: number): string {
 }
 
 const SIZE_ORDER = ["1–2 legs", "3 legs", "4 legs", "5+ legs"];
-const BUILDER_ORDER = ["You", "Co-built", "Claude", "ChatGPT", "Other"];
+const BUILDER_ORDER = ["You", "Co-built", "Claude", "ChatGPT", "Gemini", "Other"];
 
 const round1 = (n: number) => Math.round(n * 10) / 10;
 

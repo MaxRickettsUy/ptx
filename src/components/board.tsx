@@ -9,7 +9,7 @@ import {
 import Link from "next/link";
 import type { IconType } from "react-icons";
 import { BsOpenai } from "react-icons/bs";
-import { SiClaude } from "react-icons/si";
+import { SiClaude, SiGooglegemini } from "react-icons/si";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import {
@@ -791,10 +791,11 @@ function SlipDetail({
 }
 
 // Simple Icons no longer carries OpenAI's marks, so ChatGPT's comes from Bootstrap Icons.
-// Claude's is drawn in its brand orange; OpenAI's mark is monochrome, so it takes the text colour.
+// Claude's is drawn in its brand orange, Gemini's in its brand blue; OpenAI's mark is monochrome, so it takes the text colour.
 const MODEL_ICON: Record<Model, { icon: IconType; className?: string }> = {
   claude: { icon: SiClaude, className: "text-[#D97757]" },
   chatgpt: { icon: BsOpenai },
+  gemini: { icon: SiGooglegemini, className: "text-[#4285F4]" },
 };
 
 function ModelIcon({ model }: { model: Model }) {

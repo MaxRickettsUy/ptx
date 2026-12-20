@@ -88,7 +88,9 @@ const server = new McpServer({ name: "parlay", version: "0.1.0" });
 // .mcp.json and /parlay are set up for.
 function connectedModel(): Model {
   const client = server.server.getClientVersion()?.name ?? "";
-  return /codex|openai|chatgpt/i.test(client) ? "chatgpt" : "claude";
+  if (/codex|openai|chatgpt/i.test(client)) return "chatgpt";
+  if (/gemini|antigravity/i.test(client)) return "gemini";
+  return "claude";
 }
 
 type ToolResult = { content: { type: "text"; text: string }[]; isError?: boolean };
@@ -348,7 +350,7 @@ server.registerTool(
         .enum(MODELS.map((m) => m.key) as [Model, ...Model[]])
         .optional()
         .describe(
-          "Which model you are, so the slip shows the right logo: claude if you are Claude (Anthropic), chatgpt if you are ChatGPT or another OpenAI model. Only used when model_involved is true.",
+          "Which model you are, so the slip shows the right logo: claude if you are Claude (Anthropic), chatgpt if you are ChatGPT or another OpenAI model, gemini if you are Gemini (Google). Only used when model_involved is true.",
         ),
       mock: z
         .boolean()
@@ -783,7 +785,7 @@ const PICK_MARKET_LABELS: Record<PredictionMarket, string> = {
 const modelInput = z
   .enum(MODELS.map((m) => m.key) as [Model, ...Model[]])
   .optional()
-  .describe("Which model you are, for the logo on the pick: claude if you are Claude (Anthropic), chatgpt if you are ChatGPT or another OpenAI model.");
+  .describe("Which model you are, for the logo on the pick: claude if you are Claude (Anthropic), chatgpt if you are ChatGPT or another OpenAI model, gemini if you are Gemini (Google).");
 
 const weekInput = z.number().int().min(1).max(18).optional().describe("Regular-season week. Omit for the current week.");
 

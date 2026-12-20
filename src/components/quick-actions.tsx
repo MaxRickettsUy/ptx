@@ -3,7 +3,7 @@
 import { Ban, Check, Eye, Pin } from "lucide-react";
 import { useState } from "react";
 import type { Direction } from "@/lib/grade";
-import type { TargetKind } from "@/lib/db";
+import type { TargetKind, TargetRow } from "@/lib/db";
 import type { Sport } from "@/lib/stats";
 import { cn } from "@/lib/utils";
 
@@ -46,35 +46,64 @@ export function strategyLabel(strategy: string | null | undefined): string | nul
   return STRATEGY_LABELS[strategy] ?? strategy.replaceAll("_", " ");
 }
 
-/** One-click button to pin a player, team stack, or shootout game into the game-day Targets list. */
+/** One-click toggle button to pin or unpin a player, team stack, or shootout game in the game-day Targets list. */
 export function PinTargetButton({
   payload,
   pinned: initialPinned = false,
+  targetId: initialTargetId = null,
   label,
   compact = false,
   onPinned,
+  onUnpinned,
 }: {
   payload: TargetPayload;
   pinned?: boolean;
+  targetId?: string | null;
   label?: string;
   compact?: boolean;
-  onPinned?: () => void;
+  onPinned?: (target: TargetRow) => void;
+  onUnpinned?: (targetId: string | null) => void;
 }) {
-  const [pinned, setPinned] = useState(initialPinned);
+  const [prevProps, setPrevProps] = useState({ pinned: initialPinned, targetId: initialTargetId });
+  const [pinned, setPinned] = useState(initialPinned || Boolean(initialTargetId));
+  const [targetId, setTargetId] = useState<string | null>(initialTargetId);
   const [busy, setBusy] = useState(false);
 
-  async function pin() {
+  if (initialPinned !== prevProps.pinned || initialTargetId !== prevProps.targetId) {
+    setPrevProps({ pinned: initialPinned, targetId: initialTargetId });
+    setPinned(initialPinned || Boolean(initialTargetId));
+    setTargetId(initialTargetId);
+  }
+
+  async function toggle() {
     if (busy) return;
     setBusy(true);
     try {
-      const res = await fetch("/api/targets", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
-      if (res.ok) {
-        setPinned(true);
-        onPinned?.();
+      if (pinned) {
+        const res = await fetch("/api/targets", {
+          method: "DELETE",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(targetId ? { id: targetId } : payload),
+        });
+        if (res.ok) {
+          const removedId = targetId;
+          setPinned(false);
+          setTargetId(null);
+          onUnpinned?.(removedId);
+        }
+      } else {
+        const res = await fetch("/api/targets", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        if (res.ok) {
+          const body = (await res.json().catch(() => null)) as { target?: TargetRow } | null;
+          const saved = body?.target;
+          setPinned(true);
+          setTargetId(saved?.id ?? null);
+          if (saved) onPinned?.(saved);
+        }
       }
     } finally {
       setBusy(false);
@@ -84,14 +113,15 @@ export function PinTargetButton({
   return (
     <button
       type="button"
-      onClick={pin}
+      onClick={toggle}
       disabled={busy}
-      title={pinned ? "Pinned to game-day targets" : (label ?? "Pin to game-day targets")}
+      aria-pressed={pinned}
+      title={pinned ? "Pinned to game-day targets (click to unpin)" : (label ?? "Pin to game-day targets")}
       className={cn(
         "inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-full border transition-colors disabled:opacity-50",
         compact ? "px-2 py-0.5 type-fine" : "px-2.5 py-1 type-fine",
         pinned
-          ? "border-primary/50 bg-primary/15 text-primary"
+          ? "border-primary/50 bg-primary/15 text-primary hover:border-miss/50 hover:bg-miss/10 hover:text-miss"
           : "border-border bg-background/60 text-muted-foreground hover:border-primary/40 hover:text-foreground",
       )}
     >

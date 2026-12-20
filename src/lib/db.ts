@@ -824,6 +824,31 @@ export async function archiveTargets(ids: string[]): Promise<number> {
   return data?.length ?? 0;
 }
 
+/** Archives any active target matching the same identity key `addTarget` deduplicates on. */
+export async function archiveMatchingTargets(input: {
+  sport: Sport;
+  kind: TargetKind;
+  strategy?: string | null;
+  athlete_id?: string | null;
+  team_abbr?: string | null;
+  event_id?: string | null;
+  market?: string | null;
+}): Promise<number> {
+  const existing = await listTargets(input.sport);
+  const ids = existing
+    .filter(
+      (t) =>
+        t.kind === input.kind &&
+        (t.strategy ?? null) === (input.strategy ?? null) &&
+        (t.athlete_id ?? null) === (input.athlete_id ?? null) &&
+        (t.team_abbr ?? null) === (input.team_abbr ?? null) &&
+        (t.event_id ?? null) === (input.event_id ?? null) &&
+        (t.market ?? null) === (input.market ?? null),
+    )
+    .map((t) => t.id);
+  return archiveTargets(ids);
+}
+
 export type ResearchMetric = {
   label: string;
   value: string;

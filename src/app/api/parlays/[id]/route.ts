@@ -17,8 +17,8 @@ const isAmount = (value: unknown): value is number | null =>
 
 // Accepts { markedLost }, { lockedIn }, or { wager, odds, multiplier, payout, labels? }; in the second
 // form every stake value is sent, with null clearing it. A slip is priced by odds or a
-// multiplier, not both. Labels are { human, model, mock }, where model is "claude", "chatgpt" or
-// null, and are left alone when omitted.
+// multiplier, not both. Labels are { human, model, mock }, where model is "claude", "chatgpt",
+// "gemini" or null, and are left alone when omitted.
 export async function PATCH(req: Request, ctx: RouteContext<"/api/parlays/[id]">) {
   const { id } = await ctx.params;
   const body = ((await req.json().catch(() => null)) ?? {}) as Record<string, unknown>;
@@ -55,7 +55,7 @@ export async function PATCH(req: Request, ctx: RouteContext<"/api/parlays/[id]">
         !(typeof labels.human === "boolean" && typeof labels.mock === "boolean" && (labels.model === null || isModel(labels.model)))
       ) {
         return Response.json(
-          { error: 'Labels must be { human, mock } booleans and model "claude", "chatgpt" or null.' },
+          { error: 'Labels must be { human, mock } booleans and model "claude", "chatgpt", "gemini" or null.' },
           { status: 400 },
         );
       }
