@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { PlayerLink } from "@/components/player-link";
 import { PlayerListButtons } from "@/components/quick-actions";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -34,6 +35,11 @@ function rateTone(rate: number | null) {
   return "text-foreground";
 }
 
+export type MyParlaysViewData = MyParlaysReport & {
+  watchlistKeys?: string[];
+  blacklistKeys?: string[];
+};
+
 export function MyParlaysView({
   data,
   sport,
@@ -41,13 +47,55 @@ export function MyParlaysView({
   onSportChange,
   onMocksChange,
 }: {
-  data: MyParlaysReport;
+  data: MyParlaysViewData;
   sport: SportFilter;
   includeMocks: boolean;
   onSportChange: (s: SportFilter) => void;
   onMocksChange: (v: boolean) => void;
 }) {
   const { overview, realVsMock, oneLegKillers, marginSummary, timeline, tdStacks } = data;
+  const [prevKeys, setPrevKeys] = useState({ w: data.watchlistKeys, b: data.blacklistKeys });
+  const [watchSet, setWatchSet] = useState<Set<string>>(() => new Set(data.watchlistKeys ?? []));
+  const [blockSet, setBlockSet] = useState<Set<string>>(() => new Set(data.blacklistKeys ?? []));
+
+  if (data.watchlistKeys !== prevKeys.w || data.blacklistKeys !== prevKeys.b) {
+    setPrevKeys({ w: data.watchlistKeys, b: data.blacklistKeys });
+    setWatchSet(new Set(data.watchlistKeys ?? []));
+    setBlockSet(new Set(data.blacklistKeys ?? []));
+  }
+
+  function handleListChange(key: string, list: "watchlist" | "blacklist", active: boolean) {
+    if (list === "watchlist") {
+      setWatchSet((prev) => {
+        const next = new Set(prev);
+        if (active) next.add(key);
+        else next.delete(key);
+        return next;
+      });
+      if (active) {
+        setBlockSet((prev) => {
+          const next = new Set(prev);
+          next.delete(key);
+          return next;
+        });
+      }
+    } else {
+      setBlockSet((prev) => {
+        const next = new Set(prev);
+        if (active) next.add(key);
+        else next.delete(key);
+        return next;
+      });
+      if (active) {
+        setWatchSet((prev) => {
+          const next = new Set(prev);
+          next.delete(key);
+          return next;
+        });
+      }
+    }
+  }
+
   const overRate = overview.overLegs > 0 ? overview.overHits / overview.overLegs : null;
   const underRate = overview.underLegs > 0 ? overview.underHits / overview.underLegs : null;
   const showTdStacks = sport !== "nba" && tdStacks.some((s) => s.slips > 0);
@@ -310,13 +358,32 @@ export function MyParlaysView({
                 <ul className="mt-3 space-y-2 type-caption tabular-nums">
                   {oneLegKillers.byPlayer.map((k) => (
                     <li key={k.key} className="flex items-center justify-between gap-2">
-                      <span>
+                      <span className="min-w-0 truncate">
                         <span className="font-medium">{k.label}</span>{" "}
-                        <span className="uppercase type-fine text-muted-foreground">{k.sport}</span>
+                        <span className="uppercase type-fine text-muted-foreground">
+                          {k.sport}
+                          {k.team ? ` · ${k.team}` : ""}
+                        </span>
                       </span>
-                      <Badge variant="outline" className="border-miss/40 text-miss">
-                        {k.count} {k.count === 1 ? "slip" : "slips"}
-                      </Badge>
+                      <div className="flex shrink-0 items-center gap-2">
+                        <Badge variant="outline" className="border-miss/40 text-miss">
+                          {k.count} {k.count === 1 ? "slip" : "slips"}
+                        </Badge>
+                        {k.athleteId && (
+                          <PlayerListButtons
+                            player={{
+                              sport: k.sport,
+                              athleteId: k.athleteId,
+                              playerName: k.label,
+                              team: k.team ?? "FA",
+                              notes: `Killed ${k.count} ${k.count === 1 ? "slip" : "slips"} by 1 leg`,
+                            }}
+                            onWatchlist={watchSet.has(k.key)}
+                            onBlacklist={blockSet.has(k.key)}
+                            onChange={(list, active) => handleListChange(k.key, list, active)}
+                          />
+                        )}
+                      </div>
                     </li>
                   ))}
                 </ul>
@@ -336,8 +403,24 @@ export function MyParlaysView({
         </p>
 
         <div className="mt-4 grid gap-4 lg:grid-cols-2">
-          <PlayerEdgeCard title="Cash cows" empty="No players with 2+ hits at ≥50% yet." players={data.mvps} positive />
-          <PlayerEdgeCard title="Traps" empty="No repeat slip killers yet." players={data.traps} positive={false} />
+          <PlayerEdgeCard
+            title="Cash cows"
+            empty="No players with 2+ hits at ≥50% yet."
+            players={data.mvps}
+            positive
+            watchSet={watchSet}
+            blockSet={blockSet}
+            onListChange={handleListChange}
+          />
+          <PlayerEdgeCard
+            title="Traps"
+            empty="No repeat slip killers yet."
+            players={data.traps}
+            positive={false}
+            watchSet={watchSet}
+            blockSet={blockSet}
+            onListChange={handleListChange}
+          />
         </div>
       </section>
 
@@ -535,11 +618,17 @@ function PlayerEdgeCard({
   empty,
   players,
   positive,
+  watchSet,
+  blockSet,
+  onListChange,
 }: {
   title: string;
   empty: string;
   players: PlayerEdge[];
   positive: boolean;
+  watchSet: Set<string>;
+  blockSet: Set<string>;
+  onListChange: (key: string, list: "watchlist" | "blacklist", active: boolean) => void;
 }) {
   return (
     <div className="rounded-xl border bg-card">
@@ -550,46 +639,52 @@ function PlayerEdgeCard({
         <p className="px-4 py-6 type-caption text-muted-foreground">{empty}</p>
       ) : (
         <ul className="divide-y">
-          {players.map((p) => (
-            <li key={`${p.sport}:${p.athleteId}`} className="flex items-center justify-between gap-3 px-4 py-2.5">
-              <div className="flex min-w-0 items-center gap-2.5">
-                <Avatar size="sm" className="bg-muted">
-                  {p.headshot && <AvatarImage src={p.headshot} alt="" />}
-                  <AvatarFallback className="font-semibold">{initials(p.name)}</AvatarFallback>
-                </Avatar>
-                <div className="min-w-0">
-                  <p className="truncate type-caption font-semibold">
-                    <PlayerLink href={p.espnUrl}>{p.name}</PlayerLink>
-                  </p>
-                  <p className="truncate type-fine text-muted-foreground">
-                    {p.sport.toUpperCase()}
-                    {p.team ? ` · ${p.team}` : ""}
-                    {p.topMarkets.length > 0 ? ` · ${p.topMarkets.join(", ")}` : ""}
-                  </p>
+          {players.map((p) => {
+            const key = `${p.sport}:${p.athleteId}`;
+            return (
+              <li key={key} className="flex items-center justify-between gap-3 px-4 py-2.5">
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <Avatar size="sm" className="bg-muted">
+                    {p.headshot && <AvatarImage src={p.headshot} alt="" />}
+                    <AvatarFallback className="font-semibold">{initials(p.name)}</AvatarFallback>
+                  </Avatar>
+                  <div className="min-w-0">
+                    <p className="truncate type-caption font-semibold">
+                      <PlayerLink href={p.espnUrl}>{p.name}</PlayerLink>
+                    </p>
+                    <p className="truncate type-fine text-muted-foreground">
+                      {p.sport.toUpperCase()}
+                      {p.team ? ` · ${p.team}` : ""}
+                      {p.topMarkets.length > 0 ? ` · ${p.topMarkets.join(", ")}` : ""}
+                    </p>
+                  </div>
                 </div>
-              </div>
-              <div className="flex shrink-0 items-center gap-2 tabular-nums">
-                <Badge
-                  variant="outline"
-                  className={cn(
-                    "font-semibold",
-                    positive ? "border-hit/40 text-hit" : "border-miss/40 text-miss",
-                  )}
-                >
-                  {p.hits}/{p.legs} ({pct(p.hitRate)})
-                </Badge>
-                <PlayerListButtons
-                  player={{
-                    sport: p.sport,
-                    athleteId: p.athleteId,
-                    playerName: p.name,
-                    team: p.team ?? "FA",
-                    notes: `${p.hits}/${p.legs} (${pct(p.hitRate)}) from My Parlays`,
-                  }}
-                />
-              </div>
-            </li>
-          ))}
+                <div className="flex shrink-0 items-center gap-2 tabular-nums">
+                  <Badge
+                    variant="outline"
+                    className={cn(
+                      "font-semibold",
+                      positive ? "border-hit/40 text-hit" : "border-miss/40 text-miss",
+                    )}
+                  >
+                    {p.hits}/{p.legs} ({pct(p.hitRate)})
+                  </Badge>
+                  <PlayerListButtons
+                    player={{
+                      sport: p.sport,
+                      athleteId: p.athleteId,
+                      playerName: p.name,
+                      team: p.team ?? "FA",
+                      notes: `${p.hits}/${p.legs} (${pct(p.hitRate)}) from My Parlays`,
+                    }}
+                    onWatchlist={watchSet.has(key)}
+                    onBlacklist={blockSet.has(key)}
+                    onChange={(list, active) => onListChange(key, list, active)}
+                  />
+                </div>
+              </li>
+            );
+          })}
         </ul>
       )}
     </div>

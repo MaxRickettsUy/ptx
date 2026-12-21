@@ -8,11 +8,11 @@ import { PageHeader, PanelHeader, SectionNav } from "@/components/section-nav";
 import { StatsLabView } from "@/components/stats-lab";
 import { NbaStatsView, type NbaAnglesViewData } from "@/components/stats-nba";
 import { NflStatsView, type NflAnglesViewData } from "@/components/stats-nfl";
-import { MyParlaysView } from "@/components/stats-parlays";
+import { MyParlaysView, type MyParlaysViewData } from "@/components/stats-parlays";
 import { Sidebar, SidebarContent, SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { useStoredFlag } from "@/hooks/use-stored-flag";
 import type { ResearchCardRow, TargetRow } from "@/lib/db";
-import type { MyParlaysReport, SportFilter } from "@/lib/parlay-stats";
+import type { SportFilter } from "@/lib/parlay-stats";
 import { cn } from "@/lib/utils";
 
 type StatsTab = "nfl" | "nba" | "parlays" | "lab";
@@ -31,7 +31,7 @@ export function Stats() {
 
   const [nba, setNba] = useState<NbaAnglesViewData | null>(null);
   const [nfl, setNfl] = useState<NflAnglesViewData | null>(null);
-  const [parlays, setParlays] = useState<MyParlaysReport | null>(null);
+  const [parlays, setParlays] = useState<MyParlaysViewData | null>(null);
   const [lab, setLab] = useState<{ cards: ResearchCardRow[]; fetchedAt: string } | null>(null);
   const [parlaySport, setParlaySport] = useState<SportFilter>("all");
   const [includeMocks, setIncludeMocks] = useState(false);

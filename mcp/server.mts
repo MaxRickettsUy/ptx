@@ -463,7 +463,53 @@ server.registerTool(
         lockedIn: locked_in ?? false,
       });
       const archivedTargets = archive_target_ids?.length ? await archiveTargets(archive_target_ids).catch(() => 0) : 0;
-      return { saved: true, parlay_id: parlayId, locked_in: Boolean(locked_in), archived_targets: archivedTargets, board_url: BOARD_URL, legs: valid };
+
+      // Non-blocking personal-history check: warn if the slip includes repeat trap players or killer markets.
+      const warnings: string[] = [];
+      const history = await getMyParlaysReport({ includeMocks: false }).catch(() => null);
+      if (history) {
+        const trapByKey = new Map(history.traps.map((t) => [`${t.sport}:${t.athleteId}`, t]));
+        const spoilerByKey = new Map(history.oneLegKillers.byPlayer.map((k) => [k.key, k]));
+        const killerMarketByKey = new Map(history.oneLegKillers.byMarket.map((k) => [k.key, k]));
+        const marketStatByKey = new Map(history.markets.map((m) => [`${m.sport}:${m.stat}`, m]));
+        const warnedMarkets = new Set<string>();
+
+        for (const leg of valid) {
+          const pKey = `${leg.sport}:${leg.athlete_id}`;
+          const trap = trapByKey.get(pKey);
+          const spoiler = spoilerByKey.get(pKey);
+          if (trap) {
+            const extra = spoiler && spoiler.count >= 2 ? ` and killed ${spoiler.count} slips by 1 leg` : "";
+            warnings.push(
+              `${leg.player_name} is on your Traps list (${trap.hits}/${trap.legs}, ${Math.round(trap.hitRate * 100)}%${extra}).`,
+            );
+          } else if (spoiler && spoiler.count >= 2) {
+            warnings.push(`${leg.player_name} has killed ${spoiler.count} of your slips by a single leg.`);
+          }
+
+          const mKey = `${leg.sport}:${leg.stat}`;
+          if (!warnedMarkets.has(mKey)) {
+            const km = killerMarketByKey.get(mKey);
+            const ms = marketStatByKey.get(mKey);
+            if (km && km.count >= 3 && ms && ms.legs >= 10 && ms.hitRate !== null && ms.hitRate < 0.4) {
+              warnedMarkets.add(mKey);
+              warnings.push(
+                `${ms.label} (${leg.sport.toUpperCase()}) is a repeat 1-leg killer (${km.count} slips, ${Math.round(ms.hitRate * 100)}% hit rate over ${ms.legs} legs).`,
+              );
+            }
+          }
+        }
+      }
+
+      return {
+        saved: true,
+        parlay_id: parlayId,
+        locked_in: Boolean(locked_in),
+        archived_targets: archivedTargets,
+        ...(warnings.length > 0 && { warnings }),
+        board_url: BOARD_URL,
+        legs: valid,
+      };
     }),
 );
 

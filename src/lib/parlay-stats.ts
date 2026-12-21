@@ -31,6 +31,8 @@ export type KillerStat = {
   label: string;
   sport: Sport;
   count: number;
+  athleteId?: string;
+  team?: string | null;
 };
 
 export type TimelinePoint = {
@@ -635,7 +637,15 @@ export async function getMyParlaysReport(options: { sport?: SportFilter; include
         killerMarkets.set(mKey, km);
 
         const pKey = `${culprit.sport}:${culprit.athlete_id}`;
-        const kp = killerPlayers.get(pKey) ?? { key: pKey, label: culprit.player_name, sport: culprit.sport, count: 0 };
+        const kp = killerPlayers.get(pKey) ?? {
+          key: pKey,
+          label: culprit.player_name,
+          sport: culprit.sport,
+          count: 0,
+          athleteId: culprit.athlete_id,
+          team: culprit.team_abbr,
+        };
+        if (culprit.team_abbr) kp.team = culprit.team_abbr;
         kp.count += 1;
         killerPlayers.set(pKey, kp);
       }

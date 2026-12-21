@@ -567,7 +567,7 @@ export function Scores() {
             {/* TOUCHDOWNS TAB (NFL) */}
             {nflData && tab === "touchdowns" && (
               nflData.tdScorers ? (
-                <TdScorers {...nflData.tdScorers} />
+                <TdScorers {...nflData.tdScorers} games={nflData.games} />
               ) : (
                 <p className="py-20 text-center type-caption text-muted-foreground">Loading touchdown scorers…</p>
               )
@@ -999,7 +999,16 @@ function positionsOf(scorers: TdScorer[]): [string, number][] {
   return [...counts].sort(([a], [b]) => rank(a) - rank(b) || a.localeCompare(b));
 }
 
-function TdScorers({ scorers: all, problem }: { scorers: TdScorer[]; problem: string | null }) {
+function TdScorers({
+  scorers: all,
+  problem,
+  games = [],
+}: {
+  scorers: TdScorer[];
+  problem: string | null;
+  games?: ScoreGame[];
+}) {
+  const [groupBy, setGroupBy] = useState<"game" | "players">("game");
   const [position, setPosition] = useState<string | null>(null);
   const [multiOnly, setMultiOnly] = useState(false);
   const [query, setQuery] = useState("");
@@ -1007,6 +1016,7 @@ function TdScorers({ scorers: all, problem }: { scorers: TdScorer[]; problem: st
   const active = position && positions.some(([p]) => p === position) ? position : null;
   const multi = all.filter((p) => p.touchdowns >= 2).length;
   const q = query.trim().toLowerCase();
+  const hasFilter = Boolean(active || multiOnly || q);
 
   const scorers = all.filter((p) => {
     if (active && (p.position ?? OTHER) !== active) return false;
@@ -1014,6 +1024,48 @@ function TdScorers({ scorers: all, problem }: { scorers: TdScorer[]; problem: st
     if (q && !`${p.name} ${p.team} ${p.game}`.toLowerCase().includes(q)) return false;
     return true;
   });
+
+  // Group filtered scorers by game label, paired with each started game's score & matchup metadata.
+  const scorersByGame = new Map<string, TdScorer[]>();
+  for (const s of scorers) {
+    const list = scorersByGame.get(s.game) ?? [];
+    list.push(s);
+    scorersByGame.set(s.game, list);
+  }
+  const allByGame = new Map<string, TdScorer[]>();
+  for (const s of all) {
+    const list = allByGame.get(s.game) ?? [];
+    list.push(s);
+    allByGame.set(s.game, list);
+  }
+
+  const gameGroups = games
+    .filter((g) => g.state !== "pre")
+    .map((g) => {
+      const list = scorersByGame.get(g.label) ?? [];
+      const full = allByGame.get(g.label) ?? [];
+      const away = list.filter((s) => s.team === g.away.abbr);
+      const home = list.filter((s) => s.team === g.home.abbr);
+      const awayAllCount = full.filter((s) => s.team === g.away.abbr).length;
+      const homeAllCount = full.filter((s) => s.team === g.home.abbr).length;
+      return {
+        game: g,
+        away,
+        home,
+        awayAllCount,
+        homeAllCount,
+        totalShown: list.length,
+        totalTds: full.reduce((sum, s) => sum + s.touchdowns, 0),
+        isTwoByTwo: awayAllCount >= 2 && homeAllCount >= 2,
+      };
+    })
+    .filter((g) => (hasFilter ? g.totalShown > 0 : g.awayAllCount + g.homeAllCount > 0))
+    .sort(
+      (a, b) =>
+        STATE_ORDER[a.game.state] - STATE_ORDER[b.game.state] ||
+        b.totalTds - a.totalTds ||
+        b.awayAllCount + b.homeAllCount - (a.awayAllCount + a.homeAllCount),
+    );
 
   return (
     <section aria-labelledby="td-scorers-heading">
@@ -1039,6 +1091,28 @@ function TdScorers({ scorers: all, problem }: { scorers: TdScorer[]; problem: st
       </div>
 
       <div className="mt-4 flex flex-wrap items-center gap-2 type-caption">
+        <div role="group" aria-label="Group touchdowns" className="inline-flex rounded-full border bg-card p-0.5 type-fine">
+          {(
+            [
+              ["game", "By game"],
+              ["players", "All players"],
+            ] as const
+          ).map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              aria-pressed={groupBy === key}
+              onClick={() => setGroupBy(key)}
+              className={cn(
+                "cursor-pointer rounded-full px-2.5 py-0.5 transition-colors",
+                groupBy === key ? "bg-secondary font-medium text-foreground" : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
         {positions.length > 1 && (
           <div role="group" aria-label="Filter by position" className="flex flex-wrap items-center gap-1.5">
             {[[null, all.length] as const, ...positions].map(([key, count]) => (
@@ -1078,6 +1152,127 @@ function TdScorers({ scorers: all, problem }: { scorers: TdScorer[]; problem: st
         <p className="mt-6 type-caption text-muted-foreground">
           {all.length === 0 ? "Nobody has scored a touchdown yet this week." : "No scorers match that filter."}
         </p>
+      ) : groupBy === "game" && gameGroups.length > 0 ? (
+        <div className="mt-4 grid gap-4 lg:grid-cols-2">
+          {gameGroups.map(({ game, away, home, awayAllCount, homeAllCount, isTwoByTwo }) => {
+            const spreadLabel = formatSpreadLabel(game);
+            return (
+              <article key={game.id} className="rounded-xl border bg-card p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-3">
+                  <div className="flex flex-wrap items-center gap-2 type-caption font-semibold tabular-nums">
+                    <span className="inline-flex items-center gap-1.5">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={`/team-logos/nfl/${game.away.abbr.toLowerCase()}.png`}
+                        alt=""
+                        width={18}
+                        height={18}
+                        onError={(e) => (e.currentTarget.hidden = true)}
+                        className="size-4.5 object-contain"
+                      />
+                      {game.away.abbr} {game.away.score}
+                    </span>
+                    <span className="font-normal text-muted-foreground">@</span>
+                    <span className="inline-flex items-center gap-1.5">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={`/team-logos/nfl/${game.home.abbr.toLowerCase()}.png`}
+                        alt=""
+                        width={18}
+                        height={18}
+                        onError={(e) => (e.currentTarget.hidden = true)}
+                        className="size-4.5 object-contain"
+                      />
+                      {game.home.abbr} {game.home.score}
+                    </span>
+                    <span className="font-normal type-fine text-muted-foreground">{game.detail}</span>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-1.5 type-fine text-muted-foreground tabular-nums">
+                    {game.indoor && (
+                      <span className="rounded bg-secondary px-1.5 py-0 text-[10px] uppercase">Indoor</span>
+                    )}
+                    {isTwoByTwo && (
+                      <span className="rounded-full border border-hit/40 bg-hit/10 px-2 py-0 font-semibold text-hit">
+                        2+2
+                      </span>
+                    )}
+                    {game.overUnder !== null && <span>O/U {game.overUnder}</span>}
+                    {spreadLabel && <span>· {spreadLabel}</span>}
+                  </div>
+                </div>
+
+                <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                  {[
+                    { team: game.away.abbr, opp: game.home.abbr, list: away, totalCount: awayAllCount },
+                    { team: game.home.abbr, opp: game.away.abbr, list: home, totalCount: homeAllCount },
+                  ].map((side) => (
+                    <div key={side.team} className="rounded-lg border bg-background/50 p-2.5">
+                      <div className="flex items-center justify-between gap-2 pb-1.5 type-fine">
+                        <span className="font-semibold text-foreground">
+                          {side.team}{" "}
+                          <span className="font-normal text-muted-foreground">vs {side.opp}</span>
+                        </span>
+                        <span
+                          className={cn(
+                            "tabular-nums",
+                            side.totalCount >= 3 ? "font-semibold text-hit" : "text-muted-foreground",
+                          )}
+                        >
+                          {side.totalCount} {side.totalCount === 1 ? "scorer" : "scorers"}
+                        </span>
+                      </div>
+                      {side.list.length === 0 ? (
+                        <p className="border-t pt-2 type-fine text-muted-foreground">
+                          {hasFilter ? "No matching scorers" : "No rush/rec TDs"}
+                        </p>
+                      ) : (
+                        <ul className="divide-y border-t">
+                          {side.list.map((p) => (
+                            <li key={p.athleteId} className="flex items-center gap-2 py-2 first:pt-2 last:pb-0">
+                              {/* eslint-disable-next-line @next/next/no-img-element */}
+                              <img
+                                src={p.headshot ?? ""}
+                                alt=""
+                                width={28}
+                                height={28}
+                                onError={(e) => (e.currentTarget.style.visibility = "hidden")}
+                                className="size-7 shrink-0 rounded-full bg-secondary object-cover"
+                              />
+                              <div className="min-w-0 flex-1">
+                                <p className="truncate type-fine font-semibold text-foreground">
+                                  <PlayerLink href={p.espnUrl}>{p.name}</PlayerLink>
+                                </p>
+                                <p className="truncate text-[11px] text-muted-foreground">
+                                  {[
+                                    !active && p.position,
+                                    [p.rushTd && `${p.rushTd} rush`, p.recTd && `${p.recTd} rec`]
+                                      .filter(Boolean)
+                                      .join(", "),
+                                  ]
+                                    .filter(Boolean)
+                                    .join(" · ")}
+                                </p>
+                              </div>
+                              <span
+                                className={cn(
+                                  "shrink-0 type-fine font-semibold tabular-nums",
+                                  p.touchdowns >= 2 ? "text-hit" : "text-foreground",
+                                )}
+                              >
+                                {p.touchdowns} TD
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </article>
+            );
+          })}
+        </div>
       ) : (
         <ul className="scores-grid mt-4">
           {scorers.map((p) => (

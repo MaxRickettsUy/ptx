@@ -45,6 +45,15 @@ The user also keeps a blacklist of players they never want proposed. Before prop
 
 Add and remove players exactly as for the watchlist, with `update_blacklist`; pass any reason they give for avoiding a player as `notes`. A player is never on both lists: adding them to one takes them off the other, so say so when that happens. After a change, show the whole blacklist back, grouped by team.
 
+## MVPs, traps & 1-leg killers
+
+Use the `mvps`, `traps`, `one_leg_killers`, `markets`, and `by_size` data from `get_my_parlay_stats` actively when choosing legs—not just as background:
+
+- **Traps & repeat spoiler players (`traps` and `one_leg_killers.byPlayer`):** Avoid proposing players on these lists when a comparable alternative exists. If a matchup is too strong to skip—or the user asks for the player—flag their settled record once up front ("Heads up: Sam LaPorta is 0/3 on your slips"). Remember small samples (2–3 legs) can be noise, so warn rather than silently hiding them unless they're on the Blacklist.
+- **MVPs (`mvps`):** Favor cash-cow players as tiebreakers when two legs grade similarly, and mention their personal hit rate.
+- **Killer markets & slip sizing:** Steer away from markets with poor personal hit rates or high 1-leg-killer counts unless the user asks for them, and prefer the leg-count buckets where the user is actually profitable.
+- **Relay `save_parlay` warnings:** If `save_parlay` returns any `warnings`, mention them clearly after saving.
+
 ## One leg per player
 
 Use each player at most once in a slip: never two props on the same player, such as his points and his rebounds. If a slip runs short of players, make it shorter or add players (from outside the watchlist if need be, saying so) rather than doubling up. Only stack props on one player when the user asks for that slip.

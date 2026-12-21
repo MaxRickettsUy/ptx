@@ -144,9 +144,16 @@ export function PlayerListButtons({
   onBlacklist?: boolean;
   onChange?: (list: "watchlist" | "blacklist", active: boolean) => void;
 }) {
+  const [prevProps, setPrevProps] = useState({ watch: initialWatch, block: initialBlock });
   const [watch, setWatch] = useState(initialWatch);
   const [block, setBlock] = useState(initialBlock);
   const [busy, setBusy] = useState<"watchlist" | "blacklist" | null>(null);
+
+  if (initialWatch !== prevProps.watch || initialBlock !== prevProps.block) {
+    setPrevProps({ watch: initialWatch, block: initialBlock });
+    setWatch(initialWatch);
+    setBlock(initialBlock);
+  }
 
   async function toggle(list: "watchlist" | "blacklist") {
     if (busy) return;
