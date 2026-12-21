@@ -1,5 +1,7 @@
+import { listTargets } from "@/lib/db";
 import { forgetScoreboards, getNbaDayScores, getWeekScores } from "@/lib/espn";
 import { getGameExposure } from "@/lib/exposure";
+import { getObviousScorers } from "@/lib/obvious";
 import { distinctScorersByGame, getFirstTdScorers, getPredictions, getTdScorers } from "@/lib/scorers";
 import { getTotalPicks, withTotals } from "@/lib/totals";
 
@@ -48,9 +50,11 @@ async function nflScores(week: number | undefined, fast: boolean) {
       getFirstTdScorers(scores.games),
       getGameExposure(eventIds, "nfl").catch(() => ({})),
     ]);
-    const [predictions, totalPicks] = await Promise.all([
+    const [predictions, totalPicks, obvious, targets] = await Promise.all([
       getPredictions(scores.games, firstTd).catch(() => []),
       getTotalPicks(scores.games).catch(() => ({})),
+      getObviousScorers(withLines.week, withLines.games, tdScorers.scorers).catch(() => null),
+      listTargets("nfl").catch(() => []),
     ]);
     const distinctScorers = distinctScorersByGame(scores.games, tdScorers.scorers);
     return Response.json({
@@ -62,6 +66,8 @@ async function nflScores(week: number | undefined, fast: boolean) {
       totalPicks,
       firstTd,
       exposure,
+      obvious,
+      targets,
       fetchedAt: new Date().toISOString(),
     });
   } catch (error) {

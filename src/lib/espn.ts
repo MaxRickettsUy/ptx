@@ -220,6 +220,8 @@ export type ScoreGame = Omit<Game, "home" | "away"> & {
   overUnder: number | null;
   /** The home team's point spread, negative when the home side is favoured; carried like overUnder. */
   spread: number | null;
+  /** True when the game is played in an indoor/dome venue per ESPN. */
+  indoor?: boolean;
 };
 
 export type WeekScores = {
@@ -262,6 +264,7 @@ function parseScoreGames(events: any[], weekNumber: number | null): ScoreGame[] 
       total: game.home.score + game.away.score,
       overUnder: typeof odds?.overUnder === "number" ? odds.overUnder : null,
       spread: typeof odds?.spread === "number" ? odds.spread : null,
+      indoor: Boolean(competition.venue?.indoor),
     };
   });
 }

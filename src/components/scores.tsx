@@ -18,6 +18,7 @@ import { useSearchParams } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { SportsBanner } from "./board-banner";
 import { useDesign } from "./design";
+import { ObviousScorersView } from "@/components/obvious-scorers";
 import { PanelHeader, SectionNav } from "@/components/section-nav";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -40,8 +41,10 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar";
 import { useStoredFlag } from "@/hooks/use-stored-flag";
+import type { TargetRow } from "@/lib/db";
 import type { DayScores, ScoreGame, WeekScores } from "@/lib/espn";
 import type { GameExposure } from "@/lib/exposure";
+import type { ObviousScorersReport } from "@/lib/obvious";
 import { impliedPoints } from "@/lib/odds";
 import type { FirstTdScorer, Prediction, TdScorer } from "@/lib/scorers";
 import type { Sport } from "@/lib/stats";
@@ -61,6 +64,8 @@ type NflScoresData = WeekScores & {
   firstTd?: Record<string, FirstTdScorer | null>;
   totalPicks?: Record<string, TotalPick>;
   exposure?: Record<string, GameExposure>;
+  obvious?: ObviousScorersReport | null;
+  targets?: TargetRow[];
 };
 
 type NbaScoresData = DayScores & {
@@ -72,7 +77,7 @@ type NbaScoresData = DayScores & {
 type ScoresData = NflScoresData | NbaScoresData;
 
 type Sort = "live" | "kickoff" | "most" | "fewest";
-type ScoresTab = "games" | "picks" | "touchdowns";
+type ScoresTab = "games" | "picks" | "touchdowns" | "obvious";
 
 const SORTS: Sort[] = ["live", "kickoff", "most", "fewest"];
 const SORT_LABELS: Record<Sort, string> = {
@@ -172,6 +177,8 @@ export function Scores() {
           distinctScorers: sameWeek ? prev.distinctScorers : undefined,
           firstTd: sameWeek ? prev.firstTd : undefined,
           predictions: sameWeek ? prev.predictions : undefined,
+          obvious: sameWeek ? prev.obvious : undefined,
+          targets: sameWeek ? prev.targets : undefined,
         };
       });
       setError(null);
@@ -188,6 +195,8 @@ export function Scores() {
             distinctScorers: extra.distinctScorers,
             firstTd: extra.firstTd,
             predictions: extra.predictions,
+            obvious: extra.obvious,
+            targets: extra.targets,
           };
         });
       }
@@ -196,7 +205,7 @@ export function Scores() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [setData]);
 
   const anyLive = data?.games.some((g) => g.state === "in") ?? false;
   useEffect(() => {
@@ -252,6 +261,26 @@ export function Scores() {
   const predictionsCount = nflData?.predictions?.length ?? 0;
   const totalPicksCount = Object.keys(nflData?.totalPicks ?? {}).length;
   const tdCount = nflData?.tdScorers?.scorers.length ?? 0;
+  const obviousPlayers = nflData?.obvious?.players ?? [];
+  const obviousHits = obviousPlayers.filter((p) => p.status === "hit").length;
+  const obviousStarted = obviousPlayers.filter((p) => p.status !== "pending").length;
+  const obviousBadge = obviousStarted > 0 ? `${obviousHits}/${obviousStarted}` : obviousPlayers.length > 0 ? String(obviousPlayers.length) : null;
+
+  function handleTargetAdded(target: TargetRow) {
+    setData((prev) => {
+      if (!prev || prev.sport !== "nfl") return prev;
+      const existing = prev.targets ?? [];
+      return { ...prev, targets: [target, ...existing.filter((t) => t.id !== target.id)] };
+    });
+  }
+
+  function handleTargetRemoved(id: string | null) {
+    if (!id) return;
+    setData((prev) => {
+      if (!prev || prev.sport !== "nfl") return prev;
+      return { ...prev, targets: (prev.targets ?? []).filter((t) => t.id !== id) };
+    });
+  }
 
   const title =
     sport === "nba"
@@ -371,11 +400,12 @@ export function Scores() {
               <div role="tablist" aria-label="Scores sections" className="inline-flex flex-wrap items-center gap-1 type-fine font-semibold sm:mr-auto">
                 {(
                   [
-                    ["games", "Games", nflData?.games.length ?? 0],
-                    ["picks", "Picks", predictionsCount + totalPicksCount],
-                    ["touchdowns", "Touchdowns", tdCount],
+                    ["games", "Games", nflData?.games.length ? String(nflData.games.length) : null],
+                    ["picks", "Picks", predictionsCount + totalPicksCount > 0 ? String(predictionsCount + totalPicksCount) : null],
+                    ["touchdowns", "Touchdowns", tdCount > 0 ? String(tdCount) : null],
+                    ["obvious", "Obvious", obviousBadge],
                   ] as const
-                ).map(([key, label, count]) => (
+                ).map(([key, label, badge]) => (
                   <button
                     key={key}
                     type="button"
@@ -390,7 +420,7 @@ export function Scores() {
                     )}
                   >
                     {label}
-                    {count > 0 && <span className="ml-1.5 tabular-nums opacity-70">{count}</span>}
+                    {badge && <span className="ml-1.5 tabular-nums opacity-70">{badge}</span>}
                   </button>
                 ))}
               </div>
@@ -540,6 +570,20 @@ export function Scores() {
                 <TdScorers {...nflData.tdScorers} />
               ) : (
                 <p className="py-20 text-center type-caption text-muted-foreground">Loading touchdown scorers…</p>
+              )
+            )}
+
+            {/* OBVIOUS SCORERS TAB (NFL) */}
+            {nflData && tab === "obvious" && (
+              nflData.obvious ? (
+                <ObviousScorersView
+                  report={nflData.obvious}
+                  targets={nflData.targets ?? []}
+                  onTargetAdded={handleTargetAdded}
+                  onTargetRemoved={handleTargetRemoved}
+                />
+              ) : (
+                <p className="py-20 text-center type-caption text-muted-foreground">Loading obvious scorers…</p>
               )
             )}
           </div>

@@ -1,7 +1,10 @@
+import { listTargets } from "@/lib/db";
 import { getWeekScores } from "@/lib/espn";
+import { getObviousScorers } from "@/lib/obvious";
 import { distinctScorersByGame, getFirstTdScorers, getPredictions, getTdScorers } from "@/lib/scorers";
+import { withTotals } from "@/lib/totals";
 
-/** Secondary endpoint for NFL TD scorers, first-TDs, and player picks so the scoreboard paints immediately. */
+/** Secondary endpoint for NFL TD scorers, first-TDs, player picks, and Obvious list so the scoreboard paints immediately. */
 export async function GET(request: Request) {
   try {
     const raw = new URL(request.url).searchParams.get("week");
@@ -15,8 +18,16 @@ export async function GET(request: Request) {
     }
 
     const scores = await getWeekScores(week);
-    const [tdScorers, firstTd] = await Promise.all([getTdScorers(scores.games), getFirstTdScorers(scores.games)]);
-    const predictions = await getPredictions(scores.games, firstTd).catch(() => []);
+    const [withLines, tdScorers, firstTd, targets] = await Promise.all([
+      withTotals(scores),
+      getTdScorers(scores.games),
+      getFirstTdScorers(scores.games),
+      listTargets("nfl").catch(() => []),
+    ]);
+    const [predictions, obvious] = await Promise.all([
+      getPredictions(scores.games, firstTd).catch(() => []),
+      getObviousScorers(withLines.week, withLines.games, tdScorers.scorers).catch(() => null),
+    ]);
     const distinctScorers = distinctScorersByGame(scores.games, tdScorers.scorers);
 
     return Response.json({
@@ -25,6 +36,8 @@ export async function GET(request: Request) {
       distinctScorers,
       firstTd,
       predictions,
+      obvious,
+      targets,
       fetchedAt: new Date().toISOString(),
     });
   } catch (error) {

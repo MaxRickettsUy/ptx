@@ -34,6 +34,7 @@ export type PlayerListPayload = {
 export const STRATEGY_LABELS: Record<string, string> = {
   same_team_3_td: "3-TD Team",
   same_game_2x2_td: "2+2 Shootout",
+  obvious_td: "Obvious TD",
   te_td: "TE TD",
   multi_td: "2+ TD",
   first_td: "First TD",
