@@ -612,6 +612,7 @@ export async function removeFromList(list: PlayerList, sport: Sport, athleteIds:
 
 export type NflGameFactRow = {
   event_id: string;
+  season: number;
   week: number;
   home_abbr: string;
   away_abbr: string;
@@ -671,7 +672,7 @@ const STATS_PAGE = 1000;
 export async function listNflGameFacts(): Promise<NflGameFactRow[]> {
   const { data, error } = await db()
     .from("nfl_game_facts")
-    .select("event_id, week, home_abbr, away_abbr, first_td_team, first_td_athlete_id, first_td_player_name, first_td_position")
+    .select("event_id, season, week, home_abbr, away_abbr, first_td_team, first_td_athlete_id, first_td_player_name, first_td_position")
     .order("week", { ascending: true });
   if (error) throw new Error(error.message);
   return data ?? [];

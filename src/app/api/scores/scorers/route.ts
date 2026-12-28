@@ -26,7 +26,7 @@ export async function GET(request: Request) {
     ]);
     const [predictions, obvious] = await Promise.all([
       getPredictions(scores.games, firstTd).catch(() => []),
-      getObviousScorers(withLines.week, withLines.games, tdScorers.scorers).catch(() => null),
+      getObviousScorers(withLines.season, withLines.week, withLines.games, tdScorers.scorers).catch(() => null),
     ]);
     const distinctScorers = distinctScorersByGame(scores.games, tdScorers.scorers);
 

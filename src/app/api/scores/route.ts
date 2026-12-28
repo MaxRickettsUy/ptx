@@ -53,7 +53,7 @@ async function nflScores(week: number | undefined, fast: boolean) {
     const [predictions, totalPicks, obvious, targets] = await Promise.all([
       getPredictions(scores.games, firstTd).catch(() => []),
       getTotalPicks(scores.games).catch(() => ({})),
-      getObviousScorers(withLines.week, withLines.games, tdScorers.scorers).catch(() => null),
+      getObviousScorers(withLines.season, withLines.week, withLines.games, tdScorers.scorers).catch(() => null),
       listTargets("nfl").catch(() => []),
     ]);
     const distinctScorers = distinctScorersByGame(scores.games, tdScorers.scorers);

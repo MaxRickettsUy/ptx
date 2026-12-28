@@ -486,6 +486,7 @@ export type Database = {
           first_td_position: string | null
           first_td_team: string | null
           home_abbr: string
+          season: number
           week: number
         }
         ComputedFields: never
@@ -498,6 +499,7 @@ export type Database = {
           first_td_position?: string | null
           first_td_team?: string | null
           home_abbr: string
+          season: number
           week: number
         }
         Update: {
@@ -509,6 +511,7 @@ export type Database = {
           first_td_position?: string | null
           first_td_team?: string | null
           home_abbr?: string
+          season?: number
           week?: number
         }
         Relationships: []

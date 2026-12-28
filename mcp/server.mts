@@ -1301,7 +1301,7 @@ server.registerTool(
   "get_angles",
   {
     description:
-      "Read the app's computed weekly NFL or daily NBA research angles from cached season box scores. For NFL, includes the '3-Scorer Teams' board (for same-team 3 anytime TDs), '2+2 Shootouts' board (for same-game 2 TDs each team), All-TE TDs, 2+ TD hunters, First-TD radar, and hot players. For NBA, includes the Double-Double / Triple-Double radar, hot players, and softest defenses.",
+      "Read the app's computed weekly NFL or daily NBA research angles from cached season box scores. For NFL, includes the '3-Scorer Teams' board (for same-team 3 anytime TDs), '2+2 Shootouts' board (for same-game 2 TDs each team), All-TE TDs, 2+ TD hunters, First-TD radar (including how often backup RBs and TEs score a game's first TD, by season, and each one this season), and hot players. For NBA, includes the Double-Double / Triple-Double radar, hot players, and softest defenses.",
     inputSchema: {
       sport: sportInput,
       focus: z

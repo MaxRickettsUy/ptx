@@ -5,6 +5,7 @@ import {
   type NflGameFactRow,
   type NflPlayerGameRow,
 } from "./db";
+import { getBackupFirstTds, type BackupFirstTdReport } from "./backup-first-tds";
 import { getDefenseReport } from "./defense";
 import type { DefensePosition, DefenseVsPosition } from "./defense-ranks";
 import {
@@ -233,6 +234,7 @@ export type NflAnglesReport = {
   firstTdRadar: {
     teams: FirstTdTeam[];
     players: FirstTdPlayer[];
+    backups: BackupFirstTdReport;
   };
   threeScorerTeams: ThreeScorerTeam[];
   twoByTwoShootouts: TwoByTwoShootout[];
@@ -244,6 +246,7 @@ export type NflAnglesReport = {
 
 async function buildGameCache(
   game: ScoreGame,
+  season: number,
   positions: Map<string, string>,
   problems: string[],
 ): Promise<{ fact: NflGameFactRow; players: NflPlayerGameRow[] } | null> {
@@ -289,6 +292,7 @@ async function buildGameCache(
 
     const fact: NflGameFactRow = {
       event_id: game.id,
+      season,
       week: game.week ?? 0,
       home_abbr: game.home.abbr,
       away_abbr: game.away.abbr,
@@ -309,13 +313,14 @@ async function buildGameCache(
  * Each final game is fetched once and never refetched.
  */
 export async function syncNflGameCache(options: { maxFetch?: number } = {}): Promise<{
+  season: number;
   throughWeek: number;
   added: number;
   total: number;
   problems: string[];
 }> {
-  const { through, finals } = await getSeasonFinals();
-  const existing = await listNflGameFacts();
+  const { season, through, finals } = await getSeasonFinals();
+  const existing = (await listNflGameFacts()).filter((f) => f.season === season);
   const have = new Set(existing.map((f) => f.event_id));
   const missing = finals.filter((g) => !have.has(g.id));
   const toFetch = options.maxFetch ? missing.slice(-options.maxFetch) : missing;
@@ -325,7 +330,7 @@ export async function syncNflGameCache(options: { maxFetch?: number } = {}): Pro
   if (toFetch.length > 0) {
     const positions = await getNflPositions();
     for (let i = 0; i < toFetch.length; i += 8) {
-      const batch = await Promise.all(toFetch.slice(i, i + 8).map((g) => buildGameCache(g, positions, problems)));
+      const batch = await Promise.all(toFetch.slice(i, i + 8).map((g) => buildGameCache(g, season, positions, problems)));
       const facts: NflGameFactRow[] = [];
       const players: NflPlayerGameRow[] = [];
       for (const item of batch) {
@@ -340,7 +345,7 @@ export async function syncNflGameCache(options: { maxFetch?: number } = {}): Pro
     }
   }
 
-  return { throughWeek: through, added, total: existing.length + added, problems };
+  return { season, throughWeek: through, added, total: existing.length + added, problems };
 }
 
 function posTdAllowed(d: DefenseVsPosition, pos: DefensePosition, split: "season" | "last4"): number {
@@ -353,13 +358,17 @@ function posTdAllowed(d: DefenseVsPosition, pos: DefensePosition, split: "season
 /** Builds this week's NFL TD angles, hot players, and matchup board from cached finals + current lines. */
 export async function getNflAngles(): Promise<NflAnglesReport> {
   const sync = await syncNflGameCache();
-  const [facts, playerRows, defenseReport, rawWeek, injuries] = await Promise.all([
+  const [allFacts, allPlayerRows, defenseReport, rawWeek, injuries] = await Promise.all([
     listNflGameFacts(),
     listNflPlayerGames(),
     getDefenseReport(),
     getWeekScores(),
     getAllInjuries("nfl").catch(() => new Map<string, LeagueInjury>()),
   ]);
+  const facts = allFacts.filter((f) => f.season === sync.season);
+  const openWeek = rawWeek.games.some((g) => g.state !== "post") ? { season: rawWeek.season, week: rawWeek.week } : null;
+  const seasonEvents = new Set(facts.map((f) => f.event_id));
+  const playerRows = allPlayerRows.filter((r) => seasonEvents.has(r.event_id));
   const weekScores = await withTotals(rawWeek);
   const problems = [...sync.problems, ...defenseReport.problems, ...(weekScores.totalsProblem ? [weekScores.totalsProblem] : [])];
 
@@ -939,6 +948,7 @@ export async function getNflAngles(): Promise<NflAnglesReport> {
     firstTdRadar: {
       teams: firstTdTeams,
       players: firstTdPlayers,
+      backups: getBackupFirstTds(allFacts, allPlayerRows, openWeek),
     },
     threeScorerTeams,
     twoByTwoShootouts,

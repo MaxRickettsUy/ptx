@@ -6,6 +6,7 @@ import { PlayerLink } from "@/components/player-link";
 import { PersonalRecordBadge, PinTargetButton, PlayerListButtons } from "@/components/quick-actions";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
+import type { BackupFirstTdReport, BackupPosition } from "@/lib/backup-first-tds";
 import type { TargetRow } from "@/lib/db";
 import type { NflAnglesReport, TdStackCandidate } from "@/lib/nfl-angles";
 import type { PersonalEdgeLookup } from "@/lib/parlay-stats";
@@ -57,6 +58,83 @@ function formatSpread(spread: number | null): string {
   if (spread === null) return "–";
   if (spread === 0) return "PK";
   return spread > 0 ? `+${spread}` : `${spread}`;
+}
+
+const perGame = (n: number) => n.toFixed(1);
+
+/** First touchdowns by backups at one position: a tally per season, then each one in the newest. */
+function BackupFirstTds({ report, position }: { report: BackupFirstTdReport; position: BackupPosition }) {
+  const scorers = report.scorers.filter((s) => s.position === position);
+  const counts = new Map<string, number>();
+  for (const s of scorers) counts.set(s.athleteId, (counts.get(s.athleteId) ?? 0) + 1);
+  return (
+    <div className="overflow-x-auto rounded-xl border">
+      <div className="border-b bg-card px-4 py-2.5">
+        <h3 className="type-caption font-semibold">First TDs by backup {position}s</h3>
+        <p className="mt-0.5 type-fine text-muted-foreground">
+          A teammate at his position in that game had averaged more {position === "RB" ? "carries + targets" : "targets"} over
+          his last four.
+        </p>
+      </div>
+      <dl className="divide-y border-b">
+        {report.seasons.map((s) => (
+          <div key={s.season} className="flex items-baseline gap-x-4 px-4 py-2.5 type-caption tabular-nums">
+            <dt className="font-semibold">{s.season}</dt>
+            <dd className="text-muted-foreground">
+              <span className="font-semibold text-foreground">
+                {s[position].backups} of {s.games} games ({pct(s[position].backups / Math.max(1, s.games))})
+              </span>
+              , out of {s[position].all} first TDs by {position}s
+              {s[position].perWeek !== null && (
+                <>
+                  {" · "}
+                  <span className="font-semibold text-foreground">{perGame(s[position].perWeek)} a week</span> on average
+                </>
+              )}
+            </dd>
+          </div>
+        ))}
+      </dl>
+      {scorers.length > 0 && (
+        <table className="w-full type-caption tabular-nums">
+          <thead className="border-b bg-card/60 text-muted-foreground">
+            <tr>
+              <th className="px-3 py-2 text-left font-normal">Wk</th>
+              <th className="px-3 py-2 text-left font-normal">Player</th>
+              <th className="px-3 py-2 text-right font-normal">{position === "RB" ? "Touches/g" : "Targets/g"}</th>
+              <th className="px-3 py-2 text-left font-normal">Behind</th>
+            </tr>
+          </thead>
+          <tbody>
+            {scorers.map((p) => (
+              <tr key={p.eventId} className="even:bg-card hover:bg-muted/40">
+                <td className="px-3 py-2 text-muted-foreground">{p.week}</td>
+                <td className="px-3 py-2">
+                  <span className="font-semibold">{p.name}</span>
+                  {counts.get(p.athleteId)! > 1 && (
+                    <span className="ml-1.5 type-fine font-semibold whitespace-nowrap text-hit" title="First TDs as a backup this season">
+                      ×{counts.get(p.athleteId)}
+                    </span>
+                  )}
+                  <span className="block type-fine text-muted-foreground">
+                    {p.team} vs {p.opponent}
+                  </span>
+                </td>
+                <td className="px-3 py-2 text-right">{p.usage === null ? "–" : perGame(p.usage)}</td>
+                <td className="px-3 py-2 text-muted-foreground">
+                  {p.lead.name}
+                  <span className="block type-fine">
+                    {perGame(p.lead.usage)}
+                    {p.fromThisGame && " (that game only)"}
+                  </span>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </div>
+  );
 }
 
 type TdMode = "stack3" | "shootout2x2" | "te" | "multi" | "first";
@@ -649,6 +727,9 @@ export function NflStatsView({
                 </tbody>
               </table>
             </div>
+
+            <BackupFirstTds report={data.firstTdRadar.backups} position="RB" />
+            <BackupFirstTds report={data.firstTdRadar.backups} position="TE" />
           </div>
         )}
       </section>

@@ -91,6 +91,7 @@ function cleanInjuryStatus(injury: LeagueInjury | null): string | null {
  * Splits players into "green" (favorable matchup/environment) vs. "trap" (tough defense/script).
  */
 export async function getObviousScorers(
+  season: number,
   week: number,
   games: ScoreGame[],
   liveScorers: TdScorer[],
@@ -100,14 +101,16 @@ export async function getObviousScorers(
   }
 
   const anyNotFinal = games.some((g) => g.state !== "post");
-  const [facts, playerRows, injuries] = await Promise.all([
+  const [allFacts, playerRows, injuries] = await Promise.all([
     listNflGameFacts(),
     listNflPlayerGames(),
     anyNotFinal ? getAllInjuries("nfl").catch(() => new Map<string, LeagueInjury>()) : Promise.resolve(new Map<string, LeagueInjury>()),
   ]);
 
+  const facts = allFacts.filter((f) => f.season === season);
   const priorFacts = facts.filter((f) => f.week < week);
-  const priorRows = playerRows.filter((r) => r.week < week);
+  const priorEvents = new Set(priorFacts.map((f) => f.event_id));
+  const priorRows = playerRows.filter((r) => priorEvents.has(r.event_id));
   if (priorRows.length === 0) {
     return { week, throughPriorWeek: week - 1, players: [] };
   }

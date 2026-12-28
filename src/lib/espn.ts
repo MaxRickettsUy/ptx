@@ -225,6 +225,8 @@ export type ScoreGame = Omit<Game, "home" | "away"> & {
 };
 
 export type WeekScores = {
+  /** The year the season started. */
+  season: number;
   week: number;
   weekLabel: string;
   /** The regular-season or postseason week being played now, or null in offseason. */
@@ -287,6 +289,7 @@ export async function getWeekScores(week?: number, ttl?: number): Promise<WeekSc
         : null;
 
   return {
+    season: data.season?.year ?? now.season?.year,
     week: weekNumber,
     weekLabel: nflWeekLabel(weekNumber),
     currentWeek,
