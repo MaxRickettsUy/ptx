@@ -100,7 +100,7 @@ export function Draft() {
           <SectionNav />
         </SidebarContent>
       </Sidebar>
-      <SidebarInset className={classic ? undefined : "arena"}>
+      <SidebarInset className={classic ? "md:h-svh md:overflow-hidden" : "arena"}>
         {!classic && (
           <SportsBanner label="Fantasy draft" title={title} football navigation={null}>
             {shown && (
@@ -115,8 +115,10 @@ export function Draft() {
           </SportsBanner>
         )}
 
-        <section className={classic ? "px-5 pt-16 pb-20 md:pt-8 xl:pt-2" : "min-h-0 flex-1 overflow-y-auto px-1 -mx-1"}>
-          <div className={classic ? "mx-auto w-full max-w-[1320px] space-y-10" : "mx-auto w-full max-w-[1550px] space-y-8 pt-1 pb-12"}>
+        {/* From md up everything fits the window and each list scrolls by itself. On a phone, where the
+            lists stack, the page scrolls. In a window too short for the lists it scrolls as well. */}
+        <section className={classic ? "px-5 pt-16 pb-20 md:min-h-0 md:flex-1 md:overflow-y-auto md:pt-8 md:pb-6 xl:pt-2" : "min-h-0 flex-1 overflow-y-auto px-1 -mx-1"}>
+          <div className={cn("mx-auto flex w-full flex-col md:h-full", classic ? "max-w-[1320px] gap-10" : "max-w-[1550px] gap-6 pt-1 pb-12 md:pb-1")}>
             {classic && (
               <PageHeader>
                 <div className="flex items-center gap-3">
@@ -134,7 +136,7 @@ export function Draft() {
             {!data && !error && <p className="py-32 text-center type-caption text-muted-foreground">Loading draft prep…</p>}
 
             {seasons.length > 1 && (
-              <nav aria-label="Draft season" className="flex flex-wrap items-center gap-1.5">
+              <nav aria-label="Draft season" className="flex shrink-0 flex-wrap items-center gap-1.5">
                 {seasons.map((s) => (
                   <Link
                     key={s.season}
@@ -157,15 +159,19 @@ export function Draft() {
               </p>
             )}
 
-            <PlayerSection id="redraft" title="Redraft" players={redraft} onRemove={remove} />
-            <PlayerSection id="dnd" title="Do not draft" players={players} onRemove={remove} />
+            {redraft.length + players.length > 0 && (
+              <div className="grid gap-x-6 gap-y-10 md:min-h-96 md:flex-1 md:grid-cols-2 md:grid-rows-[minmax(0,1fr)]">
+                <PlayerColumn id="redraft" title="Redraft" players={redraft} onRemove={remove} />
+                <PlayerColumn id="dnd" title="Do not draft" players={players} onRemove={remove} />
+              </div>
+            )}
 
             {teams.length > 0 && (
-              <section aria-labelledby="drafted-heading">
+              <section aria-labelledby="drafted-heading" className="flex flex-col md:min-h-96 md:flex-1">
                 <h2 id="drafted-heading" className="font-heading type-tagline font-semibold">
                   Drafted teams
                 </h2>
-                <div className="mt-4 grid items-start gap-4 lg:grid-cols-2">
+                <div className="mt-4 grid gap-4 md:min-h-0 md:flex-1 md:overflow-y-auto lg:auto-cols-[minmax(0,1fr)] lg:grid-flow-col lg:grid-rows-[minmax(0,1fr)] lg:overflow-visible">
                   {teams.map((team) => (
                     <DraftedTeamCard key={team.leagueId} team={team} nextSeason={shown!.season + 1} onJudge={judge} />
                   ))}
@@ -179,15 +185,19 @@ export function Draft() {
   );
 }
 
-/** Players to redraft or avoid, grouped by position. Nothing when there are none. */
-function PlayerSection({ id, title, players, onRemove }: { id: string; title: string; players: DraftPlayer[]; onRemove: (player: DraftPlayer) => void }) {
-  if (players.length === 0) return null;
+/** One of the two lists, redraft or do not draft, grouped by position. */
+function PlayerColumn({ id, title, players, onRemove }: { id: string; title: string; players: DraftPlayer[]; onRemove: (player: DraftPlayer) => void }) {
   return (
-    <section aria-labelledby={`${id}-heading`}>
+    <section aria-labelledby={`${id}-heading`} className="flex min-w-0 flex-col md:min-h-0">
       <h2 id={`${id}-heading`} className="font-heading type-tagline font-semibold">
-        {title}
+        {title} <span className="text-muted-foreground tabular-nums">({players.length})</span>
       </h2>
-      <div className="mt-4 grid items-start gap-x-4 gap-y-6 md:grid-cols-2 xl:grid-cols-4">
+      {players.length === 0 && (
+        <p className="mt-4 rounded-xl border border-dashed bg-card/60 px-4 py-3 type-caption text-muted-foreground">
+          Nobody yet. Mark players on a team you drafted, or tell Claude Code.
+        </p>
+      )}
+      <div className="mt-4 grid content-start gap-6 md:min-h-0 md:flex-1 md:overflow-y-auto md:overscroll-contain md:pr-2">
         {GROUPS.map(({ position, label }) => {
           const group = players.filter((p) => groupOf(p) === position);
           if (group.length === 0) return null;
@@ -220,12 +230,12 @@ function DraftedTeamCard({
   onJudge: (pick: DraftedPick, verdict: DraftVerdict) => Promise<void>;
 }) {
   return (
-    <div className="overflow-hidden rounded-xl border">
+    <div className="flex flex-col overflow-hidden rounded-xl border lg:max-h-full lg:self-start">
       <div className="border-b bg-card px-4 py-2.5">
         <h3 className="type-caption font-semibold">{team.league}</h3>
         <p className="type-fine text-muted-foreground">{team.teamName}</p>
       </div>
-      <ul className="type-caption">
+      <ul className="type-caption lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain">
         {team.picks.map((p) => (
           <li key={`${p.round}.${p.pick}`} className="flex items-center gap-3 px-3 py-2 even:bg-card hover:bg-muted/40">
             <span className="w-10 shrink-0 text-muted-foreground tabular-nums">
