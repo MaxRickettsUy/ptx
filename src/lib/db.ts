@@ -610,6 +610,96 @@ export async function removeFromList(list: PlayerList, sport: Sport, athleteIds:
   if (error) throw new Error(error.message);
 }
 
+/** Whether the user wants a player back next draft or wants to avoid him. */
+export type DraftVerdict = "redraft" | "avoid";
+
+/** The user's verdict on drafting one player in fantasy for one season. */
+export type DraftVerdictRow = {
+  id: string;
+  season: number;
+  verdict: DraftVerdict;
+  /** ESPN's id, or dst-<team> for a team defense. */
+  athlete_id: string;
+  player_name: string;
+  /** The team when the player was added. */
+  team_abbr: string;
+  player_position: string | null;
+  /** The user isn't sure yet. */
+  maybe: boolean;
+  notes: string | null;
+  created_at: string;
+};
+
+export type NewDraftVerdict = Omit<DraftVerdictRow, "id" | "created_at">;
+
+/** Players to redraft or avoid, one season or all, sure ones first and then by name. */
+export async function listDraftVerdicts(season?: number): Promise<DraftVerdictRow[]> {
+  let query = db().from("draft_verdicts").select("*").order("maybe", { ascending: true }).order("player_name", { ascending: true });
+  if (season) query = query.eq("season", season);
+  const { data, error } = await query;
+  if (error) throw new Error(error.message);
+  return (data ?? []) as DraftVerdictRow[];
+}
+
+/** Saves verdicts. A player has one a season, so this replaces any earlier one: redraft and avoid never overlap. */
+export async function saveDraftVerdicts(verdicts: NewDraftVerdict[]): Promise<void> {
+  if (verdicts.length === 0) return;
+  const { error } = await db().from("draft_verdicts").upsert(verdicts, { onConflict: "season,athlete_id" });
+  if (error) throw new Error(error.message);
+}
+
+export async function removeDraftVerdicts(season: number, athleteIds: string[]): Promise<void> {
+  if (athleteIds.length === 0) return;
+  const { error } = await db().from("draft_verdicts").delete().eq("season", season).in("athlete_id", athleteIds);
+  if (error) throw new Error(error.message);
+}
+
+/** One pick of the team the user drafted in a league. */
+export type DraftPickRow = {
+  id: string;
+  league_id: string;
+  season: number;
+  round: number;
+  /** The pick within the round. */
+  pick: number;
+  /** Null for a team defense. */
+  athlete_id: string | null;
+  player_name: string;
+  team_abbr: string;
+  player_position: string;
+  created_at: string;
+};
+
+export type NewDraftPick = Omit<DraftPickRow, "id" | "league_id" | "season" | "created_at">;
+
+/** Every drafted team's picks, newest season first and then in draft order. */
+export async function listDraftPicks(): Promise<DraftPickRow[]> {
+  const { data, error } = await db()
+    .from("draft_picks")
+    .select("*")
+    .order("season", { ascending: false })
+    .order("round", { ascending: true })
+    .order("pick", { ascending: true });
+  if (error) throw new Error(error.message);
+  return data ?? [];
+}
+
+/** Saves the whole team drafted in a league for a season; picks saved before and not in it are dropped. */
+export async function saveDraftedTeam(leagueId: string, season: number, picks: NewDraftPick[]): Promise<void> {
+  const { data, error } = await db()
+    .from("draft_picks")
+    .upsert(picks.map((p) => ({ ...p, league_id: leagueId, season })), { onConflict: "league_id,season,round,pick" })
+    .select("id");
+  if (error) throw new Error(error.message);
+  const { error: staleError } = await db()
+    .from("draft_picks")
+    .delete()
+    .eq("league_id", leagueId)
+    .eq("season", season)
+    .not("id", "in", `(${data.map((row) => row.id).join(",")})`);
+  if (staleError) throw new Error(staleError.message);
+}
+
 export type NflGameFactRow = {
   event_id: string;
   season: number;

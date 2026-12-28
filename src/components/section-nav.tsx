@@ -1,6 +1,6 @@
 "use client";
 
-import { ChartColumn, Eye, LayoutList, Trophy, UsersRound } from "lucide-react";
+import { ChartColumn, ClipboardList, Eye, LayoutList, Trophy, UsersRound } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
@@ -21,6 +21,7 @@ const SECTIONS = [
   { href: "/scores", label: "Scores", icon: Trophy },
   { href: "/stats", label: "Stats", icon: ChartColumn },
   { href: "/lineups", label: "Lineups", icon: UsersRound },
+  { href: "/draft", label: "Draft", icon: ClipboardList },
   { href: "/watchlist", label: "Watchlist", icon: Eye },
 ];
 

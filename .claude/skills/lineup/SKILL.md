@@ -1,6 +1,6 @@
 ---
 name: lineup
-description: Save a season-long fantasy football lineup for an NFL week to one of the user's leagues in the ptx tracker, optionally with this week's opponent, and help with start/sit calls. Also sets up and renames leagues. Use when the user wants to save, set or track a fantasy lineup, matchup or league, or asks who to start.
+description: Save a season-long fantasy football lineup for an NFL week to one of the user's leagues in the ptx tracker, optionally with this week's opponent, and help with start/sit calls. Also sets up and renames leagues, and keeps their redraft and do-not-draft lists for next season and the teams they drafted. Use when the user wants to save, set or track a fantasy lineup, matchup or league, asks who to start, or names players they do or don't want to draft.
 ---
 
 # Saving a fantasy lineup
@@ -48,6 +48,14 @@ If they ask for start/sit help, check the injury report and recent game logs, sh
 ### 4. Opponent
 
 Prompt "Track this week's opponent?" with "Yes, I'll paste their lineup" and "No, just mine". If yes, ask for the opponent's team name (typed in Other) and their lineup as pasted text, then resolve those players the same way.
+
+## Redraft and do-not-draft lists
+
+For each season's drafts the user marks players they want back (`redraft`) or don't want (`avoid`), shown on the Draft page. A player has one verdict a season. Use `get_draft_verdicts` and `update_draft_verdicts`, passing the season they're drafting for (next season, once this one's drafts are done). Look each player up first, and ask only about names that match more than one player. A name marked with a question mark goes on with `maybe: true`. It has nothing to do with the parlay blacklist: don't add players to one because they're on the other.
+
+## Drafted teams
+
+The Draft page also shows the team the user drafted in each league, pick by pick. Save one with `save_drafted_team` (every pick, with its round and pick number; a defense has no `athlete_id`) and read them back with `get_drafted_teams`. Both are about the original draft, never the current roster.
 
 ## Slots
 

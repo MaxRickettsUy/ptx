@@ -17,13 +17,18 @@ import {
   deletePredictions,
   findLeague,
   findLegs,
+  listDraftPicks,
+  listDraftVerdicts,
   listGameTotals,
   listLeagues,
   listParlays,
   listPlayers,
   listResearchCards,
   listTargets,
+  removeDraftVerdicts,
   removeFromList,
+  saveDraftedTeam,
+  saveDraftVerdicts,
   saveLeague,
   saveLineup,
   savePredictions,
@@ -33,6 +38,8 @@ import {
   updateLeg,
   type LegChanges,
   type LegWithSlip,
+  type NewDraftPick,
+  type NewDraftVerdict,
   type NewLineupPlayer,
   type NewPrediction,
   type NewTotalPrediction,
@@ -1218,6 +1225,185 @@ for (const [list, text] of Object.entries(LIST_TOOLS) as [PlayerList, (typeof LI
       }),
   );
 }
+
+const draftSeason = z.number().int().min(2026).max(2100);
+
+server.registerTool(
+  "get_draft_verdicts",
+  {
+    description:
+      "List the players the user wants to redraft (verdict redraft) or not draft (verdict avoid) in fantasy football, by season, with athlete ids and the team each was on when added. maybe means they aren't sure yet. It's only about fantasy drafts: an avoided player can still be proposed in a parlay unless he's on the blacklist.",
+    inputSchema: { season: draftSeason.optional().describe("The season being drafted for, by the year it starts; omit for all") },
+  },
+  ({ season }) =>
+    respond(async () => ({
+      players: (await listDraftVerdicts(season)).map((p) => ({
+        season: p.season,
+        verdict: p.verdict,
+        athlete_id: p.athlete_id,
+        name: p.player_name,
+        team: p.team_abbr,
+        position: p.player_position,
+        maybe: p.maybe,
+        notes: p.notes,
+      })),
+    })),
+);
+
+server.registerTool(
+  "update_draft_verdicts",
+  {
+    description:
+      "Mark NFL players the user wants to redraft or avoid in a season's fantasy drafts, or clear the verdict on them. A player has one verdict a season, so a new one replaces the old. Only call this once it's clear which players the user means.",
+    inputSchema: {
+      season: draftSeason.describe("The season being drafted for, by the year it starts, e.g. 2027 for next season during the 2026 one"),
+      set: z
+        .array(
+          z.object({
+            verdict: z.enum(["redraft", "avoid"]).describe("redraft: wants him back; avoid: the do-not-draft list"),
+            athlete_id: z.string().optional().describe("ESPN athlete id exactly as returned by search_players or get_team_roster. Leave out for a team defense."),
+            player_name: z.string().describe("The player's name, or the team for a defense"),
+            team: z.string().describe("The player's current team abbreviation, e.g. DEN"),
+            maybe: z.boolean().optional().describe("true if the user isn't sure yet (default false)"),
+            notes: z.string().optional().describe("The user's reason, if they gave one"),
+          }),
+        )
+        .max(100)
+        .optional()
+        .describe("Players to mark"),
+      remove: z.array(z.string()).max(100).optional().describe("Athlete ids to clear, as get_draft_verdicts returns them (a defense's is dst-<team>)"),
+    },
+  },
+  ({ season, set = [], remove = [] }) =>
+    respond(async () => {
+      const problems: string[] = [];
+      const resolved: NewDraftVerdict[] = [];
+      for (const player of set) {
+        const base = { season, verdict: player.verdict, maybe: player.maybe ?? false, notes: player.notes ?? null };
+        if (player.athlete_id === undefined) {
+          const team = (await getTeams("nfl")).find((t) => t.abbr === player.team.toUpperCase());
+          if (!team) {
+            problems.push(`${player.player_name}: unknown team ${player.team}.`);
+            continue;
+          }
+          resolved.push({ ...base, athlete_id: `dst-${team.abbr}`, player_name: `${team.name} D/ST`, team_abbr: team.abbr, player_position: "DST" });
+          continue;
+        }
+        const roster = await getRoster(player.team, "nfl");
+        const found = roster.players.find((p: { athleteId: string }) => p.athleteId === player.athlete_id);
+        if (!found) {
+          problems.push(`${player.player_name}: athlete_id ${player.athlete_id} is not on the ${roster.team} roster. Look them up with search_players.`);
+          continue;
+        }
+        resolved.push({ ...base, athlete_id: player.athlete_id, player_name: found.name, team_abbr: roster.team, player_position: found.position });
+      }
+      if (problems.length > 0) return { saved: false, problems };
+
+      await saveDraftVerdicts(resolved);
+      await removeDraftVerdicts(season, remove);
+      const names = (verdict: string) =>
+        players.filter((p) => p.verdict === verdict).map((p) => ({ athlete_id: p.athlete_id, name: p.player_name, team: p.team_abbr, position: p.player_position, maybe: p.maybe }));
+      const players = await listDraftVerdicts(season);
+      return {
+        saved: true,
+        season,
+        redraft: names("redraft"),
+        do_not_draft: names("avoid"),
+        draft_url: `${BOARD_URL}/draft?season=${season}`,
+      };
+    }),
+);
+
+server.registerTool(
+  "get_drafted_teams",
+  {
+    description:
+      "List the team the user drafted in each fantasy league, pick by pick, by season. It's the original draft, not the current roster: get_matchup has the latest lineup.",
+    inputSchema: { season: draftSeason.optional().describe("The year the season started; omit for all") },
+  },
+  ({ season }) =>
+    respond(async () => {
+      const [picks, leagues] = await Promise.all([listDraftPicks(), listLeagues()]);
+      return {
+        picks: picks
+          .filter((p) => !season || p.season === season)
+          .map((p) => ({
+            league: leagues.find((l) => l.id === p.league_id)?.name,
+            season: p.season,
+            round: p.round,
+            pick: p.pick,
+            athlete_id: p.athlete_id,
+            name: p.player_name,
+            team: p.team_abbr,
+            position: p.player_position,
+          })),
+      };
+    }),
+);
+
+server.registerTool(
+  "save_drafted_team",
+  {
+    description:
+      "Save the team the user drafted in one of their fantasy leagues for a season, shown on the Draft page. Pass every pick: saving the same league and season again replaces the team.",
+    inputSchema: {
+      league: z.string().describe("The league's name, as list_leagues returns it"),
+      season: draftSeason.describe("The year the season started"),
+      picks: z
+        .array(
+          z.object({
+            round: z.number().int().min(1).max(40),
+            pick: z.number().int().min(1).max(40).describe("The pick within the round: 2.8 is round 2, pick 8"),
+            athlete_id: z.string().optional().describe("ESPN athlete id exactly as returned by search_players or get_team_roster. Leave out for a team defense."),
+            player_name: z.string().describe("The player's name, or the team for a defense"),
+            team: z.string().describe("The player's NFL team abbreviation, e.g. KC"),
+          }),
+        )
+        .min(1)
+        .max(60),
+    },
+  },
+  ({ league: leagueName, season, picks }) =>
+    respond(async () => {
+      const league = await findLeague(leagueName);
+      if (!league) {
+        const known = (await listLeagues()).map((l) => l.name);
+        return { saved: false, problems: [`No league called "${leagueName}". Leagues: ${known.join(", ") || "none yet"}.`] };
+      }
+      const teams = await getTeams("nfl");
+      const problems: string[] = [];
+      const resolved: NewDraftPick[] = [];
+      const taken = new Set<string>();
+      for (const p of picks) {
+        const at = `${p.round}.${p.pick}`;
+        if (taken.has(at)) problems.push(`${p.player_name}: pick ${at} is used twice.`);
+        taken.add(at);
+        const team = teams.find((t) => t.abbr === p.team.toUpperCase());
+        if (!team) {
+          problems.push(`${p.player_name}: unknown team ${p.team}.`);
+          continue;
+        }
+        const base = { round: p.round, pick: p.pick, team_abbr: team.abbr };
+        if (p.athlete_id === undefined) {
+          resolved.push({ ...base, athlete_id: null, player_name: `${team.name} D/ST`, player_position: "DST" });
+          continue;
+        }
+        const roster = await getRoster(team.abbr, "nfl");
+        const found = roster.players.find((r: { athleteId: string }) => r.athleteId === p.athlete_id);
+        // A drafted player may have been cut since, so one off the roster only needs to exist.
+        const position = found?.position ?? (await getAthletePosition(p.athlete_id).catch(() => null));
+        if (!position) {
+          problems.push(`${p.player_name}: no NFL player has athlete_id ${p.athlete_id}. Look them up with search_players.`);
+          continue;
+        }
+        resolved.push({ ...base, athlete_id: p.athlete_id, player_name: found?.name ?? p.player_name, player_position: position });
+      }
+      if (problems.length > 0) return { saved: false, problems };
+
+      await saveDraftedTeam(league.id, season, resolved);
+      return { saved: true, league: league.name, season, picks: resolved.length, draft_url: `${BOARD_URL}/draft` };
+    }),
+);
 
 server.registerTool(
   "get_my_parlay_stats",

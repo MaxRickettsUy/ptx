@@ -137,6 +137,94 @@ export type Database = {
         }
         Relationships: []
       }
+      draft_picks: {
+        Row: {
+          athlete_id: string | null
+          created_at: string
+          id: string
+          league_id: string
+          pick: number
+          player_name: string
+          player_position: string
+          round: number
+          season: number
+          team_abbr: string
+        }
+        ComputedFields: never
+        Insert: {
+          athlete_id?: string | null
+          created_at?: string
+          id?: string
+          league_id: string
+          pick: number
+          player_name: string
+          player_position: string
+          round: number
+          season: number
+          team_abbr: string
+        }
+        Update: {
+          athlete_id?: string | null
+          created_at?: string
+          id?: string
+          league_id?: string
+          pick?: number
+          player_name?: string
+          player_position?: string
+          round?: number
+          season?: number
+          team_abbr?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "draft_picks_league_id_fkey"
+            columns: ["league_id"]
+            isOneToOne: false
+            referencedRelation: "leagues"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      draft_verdicts: {
+        Row: {
+          athlete_id: string
+          created_at: string
+          id: string
+          maybe: boolean
+          notes: string | null
+          player_name: string
+          player_position: string | null
+          season: number
+          team_abbr: string
+          verdict: string
+        }
+        ComputedFields: never
+        Insert: {
+          athlete_id: string
+          created_at?: string
+          id?: string
+          maybe?: boolean
+          notes?: string | null
+          player_name: string
+          player_position?: string | null
+          season: number
+          team_abbr: string
+          verdict: string
+        }
+        Update: {
+          athlete_id?: string
+          created_at?: string
+          id?: string
+          maybe?: boolean
+          notes?: string | null
+          player_name?: string
+          player_position?: string | null
+          season?: number
+          team_abbr?: string
+          verdict?: string
+        }
+        Relationships: []
+      }
       game_totals: {
         Row: {
           closed: boolean
