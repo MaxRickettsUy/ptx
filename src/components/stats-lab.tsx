@@ -186,6 +186,7 @@ export function StatsLabView({
                       href={s.url}
                       target="_blank"
                       rel="noopener noreferrer"
+                      title={`Open ${s.title}`}
                       className="inline-flex items-center gap-1 text-foreground underline-offset-2 hover:underline"
                     >
                       <ExternalLink className="size-3 text-muted-foreground" />

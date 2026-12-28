@@ -170,6 +170,7 @@ export function Watchlist() {
                     <button
                       type="button"
                       onClick={copyGameDayBrief}
+                      title="Copy a /parlay prompt built from these targets"
                       className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-primary/40 bg-primary/10 px-3.5 py-1.5 type-caption font-medium text-primary transition-colors hover:bg-primary/20"
                     >
                       {copiedBrief ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
@@ -372,6 +373,7 @@ function PlayerRow({ player, onRemove }: { player: WatchPlayer; onRemove: () => 
     <li className="rounded-xl border bg-card">
       <details className="group">
         <summary
+          title={hasMore ? "Show or hide recent games and notes" : undefined}
           className={cn(
             "grid list-none items-center gap-x-8 gap-y-3 px-5 py-4 lg:grid-cols-[minmax(0,1fr)_auto_auto] [&::-webkit-details-marker]:hidden",
             hasMore && "cursor-pointer",

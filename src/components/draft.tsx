@@ -142,6 +142,7 @@ export function Draft() {
                     key={s.season}
                     href={`/draft?season=${s.season}`}
                     aria-current={s === shown ? "page" : undefined}
+                    title={`Show the ${s.season} draft`}
                     className={cn(
                       "rounded-full px-3 py-1.5 type-fine font-semibold tabular-nums transition-colors sm:px-4 sm:type-caption",
                       s === shown ? "bg-primary text-primary-foreground" : "border bg-card/80 text-muted-foreground hover:text-foreground",

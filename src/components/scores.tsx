@@ -86,6 +86,12 @@ const SORT_LABELS: Record<Sort, string> = {
   most: "Most points",
   fewest: "Fewest points",
 };
+const SORT_HINTS: Record<Sort, string> = {
+  live: "Put live games first",
+  kickoff: "Sort by kickoff time",
+  most: "Put the highest-scoring games first",
+  fewest: "Put the lowest-scoring games first",
+};
 
 const STATE_ORDER = { in: 0, pre: 1, post: 2 } as const;
 
@@ -367,6 +373,7 @@ export function Scores() {
               <div role="group" aria-label="Sport" className="inline-flex rounded-full border bg-card p-0.5 type-fine font-semibold">
                 <Link
                   href={href({ sport: "nfl", week: null })}
+                  title="Show NFL scores"
                   className={cn(
                     "rounded-full px-3 py-1 transition-colors",
                     sport === "nfl" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground",
@@ -376,6 +383,7 @@ export function Scores() {
                 </Link>
                 <Link
                   href={href({ sport: "nba", date: null })}
+                  title="Show NBA scores"
                   className={cn(
                     "rounded-full px-3 py-1 transition-colors",
                     sport === "nba" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground",
@@ -400,18 +408,19 @@ export function Scores() {
               <div role="tablist" aria-label="Scores sections" className="inline-flex flex-wrap items-center gap-1 type-fine font-semibold sm:mr-auto">
                 {(
                   [
-                    ["games", "Games", nflData?.games.length ? String(nflData.games.length) : null],
-                    ["picks", "Picks", predictionsCount + totalPicksCount > 0 ? String(predictionsCount + totalPicksCount) : null],
-                    ["touchdowns", "Touchdowns", tdCount > 0 ? String(tdCount) : null],
-                    ["obvious", "Obvious", obviousBadge],
+                    ["games", "Games", nflData?.games.length ? String(nflData.games.length) : null, "Each game's score and lines"],
+                    ["picks", "Picks", predictionsCount + totalPicksCount > 0 ? String(predictionsCount + totalPicksCount) : null, "The model's picks this week"],
+                    ["touchdowns", "Touchdowns", tdCount > 0 ? String(tdCount) : null, "Everyone who has scored this week"],
+                    ["obvious", "Obvious", obviousBadge, "Obvious touchdown scorers, sorted into good bets and traps"],
                   ] as const
-                ).map(([key, label, badge]) => (
+                ).map(([key, label, badge, hint]) => (
                   <button
                     key={key}
                     type="button"
                     role="tab"
                     aria-selected={tab === key}
                     onClick={() => setTab(key)}
+                    title={hint}
                     className={cn(
                       "cursor-pointer rounded-full border px-2.5 py-1 transition-colors sm:px-3",
                       tab === key
@@ -468,6 +477,7 @@ export function Scores() {
                         type="button"
                         aria-pressed={onlyMyGames}
                         onClick={() => setOnlyMyGames((v) => !v)}
+                        title={onlyMyGames ? "Show every game" : "Show only games on your slips"}
                         className={cn(
                           "inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1 type-fine font-semibold transition-colors",
                           onlyMyGames
@@ -651,6 +661,7 @@ function ScoresPanel({
                     <SidebarMenuItem key={r.week}>
                       <SidebarMenuButton
                         isActive={r.week === nflData?.week}
+                        title={`Show ${r.label} games`}
                         render={<Link href={nflHref(r.week)} />}
                         onClick={() => setOpenMobile(false)}
                       >
@@ -672,6 +683,7 @@ function ScoresPanel({
                     <SidebarMenuItem key={week}>
                       <SidebarMenuButton
                         isActive={week === nflData?.week}
+                        title={`Show week ${week} games`}
                         render={<Link href={nflHref(week)} />}
                         onClick={() => setOpenMobile(false)}
                       >
@@ -694,6 +706,7 @@ function ScoresPanel({
                 <SidebarMenuItem>
                   <SidebarMenuButton
                     isActive={nbaData?.date === todayIso}
+                    title="Show today's games"
                     render={<Link href={nbaHref(null)} />}
                     onClick={() => setOpenMobile(false)}
                   >
@@ -704,6 +717,7 @@ function ScoresPanel({
                   <SidebarMenuItem key={d}>
                     <SidebarMenuButton
                       isActive={d === nbaData?.date}
+                      title={`Show ${formatDayHeading(d)}`}
                       render={<Link href={nbaHref(d)} />}
                       onClick={() => setOpenMobile(false)}
                     >
@@ -735,13 +749,13 @@ function WeekSteps({
     const style = "grid size-11 place-items-center rounded-full bg-secondary/80 text-muted-foreground";
     if (to < 1 || to > maxWeek) {
       return (
-        <span aria-disabled="true" aria-label={label} className={cn(style, "opacity-40")}>
+        <span aria-disabled="true" aria-label={label} title={label} className={cn(style, "opacity-40")}>
           <Icon className="size-5" />
         </span>
       );
     }
     return (
-      <Link href={linkTo(to)} aria-label={`${label}: week ${to}`} className={cn(style, "transition-colors hover:text-foreground")}>
+      <Link href={linkTo(to)} aria-label={`${label}: week ${to}`} title={`${label}: week ${to}`} className={cn(style, "transition-colors hover:text-foreground")}>
         <Icon className="size-5" />
       </Link>
     );
@@ -766,10 +780,10 @@ function DaySteps({
   const style = "grid size-11 place-items-center rounded-full bg-secondary/80 text-muted-foreground transition-colors hover:text-foreground";
   return (
     <nav aria-label="Days" className={cn("flex shrink-0 items-center gap-2", className)}>
-      <Link href={linkTo(shiftDate(date, -1))} aria-label="Previous day" className={style}>
+      <Link href={linkTo(shiftDate(date, -1))} aria-label="Previous day" title="Previous day" className={style}>
         <ChevronLeft className="size-5" />
       </Link>
-      <Link href={linkTo(shiftDate(date, 1))} aria-label="Next day" className={style}>
+      <Link href={linkTo(shiftDate(date, 1))} aria-label="Next day" title="Next day" className={style}>
         <ChevronRight className="size-5" />
       </Link>
     </nav>
@@ -787,6 +801,7 @@ function SortBar({ sort, sortHref }: { sort: Sort; sortHref: (sort: Sort) => str
           replace
           scroll={false}
           aria-current={key === sort ? "true" : undefined}
+          title={SORT_HINTS[key]}
         >
           {SORT_LABELS[key]}
         </Link>
@@ -909,6 +924,7 @@ function PredictionDialog({ prediction: p }: { prediction: Prediction }) {
         render={
           <button
             type="button"
+            title="Read the full note"
             className="line-clamp-2 cursor-pointer rounded-sm text-left type-fine text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
           />
         }
@@ -1085,6 +1101,7 @@ function TdScorers({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Filter player or team…"
+            title="Filter by player or team"
             className="h-8 pl-8 type-fine"
           />
         </div>
@@ -1103,6 +1120,7 @@ function TdScorers({
               type="button"
               aria-pressed={groupBy === key}
               onClick={() => setGroupBy(key)}
+              title={key === "game" ? "Group scorers by game" : "List every scorer together"}
               className={cn(
                 "cursor-pointer rounded-full px-2.5 py-0.5 transition-colors",
                 groupBy === key ? "bg-secondary font-medium text-foreground" : "text-muted-foreground hover:text-foreground",
@@ -1121,6 +1139,7 @@ function TdScorers({
                 type="button"
                 aria-pressed={key === active}
                 onClick={() => setPosition(key)}
+                title={key ? `Show only ${key}s` : "Show every position"}
                 className={cn(
                   "cursor-pointer rounded-full px-3 py-1 transition-colors",
                   key === active ? "bg-secondary text-foreground" : "text-muted-foreground hover:text-foreground",
@@ -1136,6 +1155,7 @@ function TdScorers({
             type="button"
             aria-pressed={multiOnly}
             onClick={() => setMultiOnly((v) => !v)}
+            title={multiOnly ? "Show every scorer" : "Show only players with 2 or more touchdowns"}
             className={cn(
               "ml-auto cursor-pointer rounded-full border px-3 py-1 type-fine font-semibold transition-colors",
               multiOnly
@@ -1418,6 +1438,7 @@ function TotalPickLine({ pick, onInspect }: { pick: TotalPick; onInspect?: () =>
           <button
             type="button"
             onClick={onInspect}
+            title="Open this game's details"
             className="cursor-pointer text-muted-foreground underline-offset-2 transition-colors hover:text-foreground hover:underline"
           >
             Details
@@ -1589,6 +1610,7 @@ function GameCard({
               <button
                 type="button"
                 onClick={onInspect}
+                title="See your legs in this game"
                 className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-primary/40 bg-primary/10 px-1.5 py-0.5 font-semibold text-primary"
               >
                 <Ticket className="size-3" />
@@ -1618,6 +1640,7 @@ function GameCard({
           <button
             type="button"
             onClick={onInspect}
+            title="Open this game's details"
             className="ml-auto cursor-pointer text-muted-foreground underline-offset-2 transition-colors hover:text-foreground hover:underline"
           >
             Details
@@ -1637,6 +1660,7 @@ function GameCard({
           <button
             type="button"
             onClick={onInspect}
+            title="Open this game's details"
             className="cursor-pointer text-muted-foreground underline-offset-2 transition-colors hover:text-foreground hover:underline"
           >
             Details
@@ -1689,6 +1713,7 @@ function GameDetailSheet({
             href={espnGameUrl}
             target="_blank"
             rel="noopener noreferrer"
+            title="Open the box score on ESPN"
             className="inline-flex items-center gap-1 text-primary underline-offset-2 hover:underline"
           >
             ESPN box score <ExternalLink className="size-3" />
@@ -1871,6 +1896,7 @@ function FlipToggle({ back = false, label = "Sources" }: { back?: boolean; label
       type="button"
       data-flip-toggle
       onClick={toggle}
+      title={back ? "Back to the front of the card" : "See the reasoning and sources for this pick"}
       className="flex cursor-pointer items-center gap-1 rounded-sm text-muted-foreground underline-offset-2 transition-colors hover:text-foreground hover:underline focus-visible:outline-2 focus-visible:outline-ring"
     >
       {back ? (
@@ -1909,6 +1935,7 @@ function SourceList({ sources }: { sources: PickSource[] }) {
             href={source.url}
             target="_blank"
             rel="noopener noreferrer"
+            title={source.title}
             className="flex min-w-0 items-center gap-1.5 underline-offset-2 hover:underline"
           >
             <ExternalLink aria-hidden className="size-3 shrink-0 text-muted-foreground" />

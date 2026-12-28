@@ -172,12 +172,12 @@ function WeekSelect({ weeks, active, lineups, href }: { weeks: number[]; active:
   );
   return (
     <Select<number> value={active} onValueChange={(w) => w !== null && router.push(href(w), { scroll: false })}>
-      <SelectTrigger aria-label="Week" className="h-9 min-w-32 tabular-nums">
+      <SelectTrigger aria-label="Week" title="Choose a week" className="h-9 min-w-32 tabular-nums">
         <SelectValue>{(w: number | null) => (w === null ? "Week" : label(w))}</SelectValue>
       </SelectTrigger>
       <SelectContent>
         {weeks.toReversed().map((w) => (
-          <SelectItem key={w} value={w} className="tabular-nums">
+          <SelectItem key={w} value={w} title={`Show week ${w}`} className="tabular-nums">
             {label(w)}
           </SelectItem>
         ))}
@@ -190,11 +190,11 @@ function Pager({ page, pages, href }: { page: number; pages: number; href: (page
   if (pages < 2) return null;
   const step = (to: number, children: React.ReactNode, ariaLabel: string) =>
     to < 1 || to > pages ? (
-      <Button variant="secondary" size="icon" disabled aria-label={ariaLabel}>
+      <Button variant="secondary" size="icon" disabled aria-label={ariaLabel} title={ariaLabel}>
         {children}
       </Button>
     ) : (
-      <Button variant="secondary" size="icon" aria-label={ariaLabel} nativeButton={false} render={<Link href={href(to)} scroll={false} />}>
+      <Button variant="secondary" size="icon" aria-label={ariaLabel} nativeButton={false} title={ariaLabel} render={<Link href={href(to)} scroll={false} />}>
         {children}
       </Button>
     );
@@ -222,7 +222,7 @@ function LeagueNav({ leagues, active }: { leagues: League[]; active: League | nu
         <SidebarMenu>
           {items.map((item) => (
             <SidebarMenuItem key={item.key}>
-              <SidebarMenuButton isActive={item.league?.id === active?.id} render={<Link href={item.href} />} onClick={() => setOpenMobile(false)}>
+              <SidebarMenuButton isActive={item.league?.id === active?.id} title={item.league ? `Show ${item.label} lineups` : "Show lineups from every league"} render={<Link href={item.href} />} onClick={() => setOpenMobile(false)}>
                 {item.league?.live && <span className="size-1.5 shrink-0 animate-pulse-soft rounded-full bg-primary" />}
                 <span className="truncate">{item.label}</span>
               </SidebarMenuButton>

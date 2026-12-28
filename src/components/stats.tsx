@@ -17,11 +17,11 @@ import { cn } from "@/lib/utils";
 
 type StatsTab = "nfl" | "nba" | "parlays" | "lab";
 
-const TABS: { key: StatsTab; label: string }[] = [
-  { key: "nfl", label: "NFL angles" },
-  { key: "nba", label: "NBA angles" },
-  { key: "parlays", label: "My parlays" },
-  { key: "lab", label: "Lab" },
+const TABS: { key: StatsTab; label: string; hint: string }[] = [
+  { key: "nfl", label: "NFL angles", hint: "NFL touchdowns, hot players and matchups" },
+  { key: "nba", label: "NBA angles", hint: "NBA double-doubles, hot players and matchups" },
+  { key: "parlays", label: "My parlays", hint: "Your parlay history and results" },
+  { key: "lab", label: "Lab", hint: "Saved research and strategies" },
 ];
 
 export function Stats() {
@@ -179,6 +179,7 @@ export function Stats() {
             role="tab"
             aria-selected={tab === t.key}
             onClick={() => setTab(t.key)}
+            title={t.hint}
             className={cn(
               "cursor-pointer rounded-full px-3 py-1.5 type-fine font-semibold transition-colors sm:px-4 sm:type-caption",
               tab === t.key
@@ -198,6 +199,7 @@ export function Stats() {
         onClick={handleRefresh}
         disabled={activeLoading}
         aria-label="Refresh stats"
+        title="Refresh stats"
         className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border bg-card px-3 py-1.5 type-fine text-muted-foreground transition-colors hover:text-foreground disabled:opacity-50"
       >
         <RefreshCw className={cn("size-3.5", activeLoading && "animate-spin")} />

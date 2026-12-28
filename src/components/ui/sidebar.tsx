@@ -264,6 +264,7 @@ function SidebarTrigger({
       data-slot="sidebar-trigger"
       variant="ghost"
       size="icon-sm"
+      title="Show or hide the side panel"
       className={cn(className)}
       onClick={(event) => {
         onClick?.(event)

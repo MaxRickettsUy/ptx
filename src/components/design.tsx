@@ -37,7 +37,7 @@ export function DesignSwitcher() {
   const [design, choose] = useContext(DesignContext);
   return (
     <Menu.Root>
-      <Menu.Trigger className="design-switch" aria-label={`Switch design, current design ${designs[design].name}`}>
+      <Menu.Trigger title="Switch design" className="design-switch" aria-label={`Switch design, current design ${designs[design].name}`}>
         <Palette size={16} />
         {designs[design].name}
         <ChevronDown size={14} />
@@ -48,7 +48,7 @@ export function DesignSwitcher() {
             <p className="px-3 py-2 text-xs font-semibold text-muted-foreground">Board design</p>
             <Menu.RadioGroup value={design} onValueChange={choose}>
               {Object.entries(designs).map(([id, { name, description, colors }]) => (
-                <Menu.RadioItem key={id} value={id} closeOnClick
+                <Menu.RadioItem key={id} value={id} closeOnClick title={`Use the ${name} design`}
                   className="flex cursor-pointer items-center gap-3 rounded-lg px-3 py-2 outline-none data-highlighted:bg-accent">
                   <span className="size-8 rounded-full border" style={{ background: `linear-gradient(120deg, ${colors[0]} 50%, ${colors[1]} 50%)` }} />
                   <span className="flex-1 text-sm font-bold">

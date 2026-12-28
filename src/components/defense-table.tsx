@@ -42,6 +42,12 @@ const COLUMNS: Record<DefensePosition, { label: string; value: (a: Allowed) => n
 };
 
 const POSITION_NAMES: Record<DefensePosition, string> = { QB: "quarterbacks", RB: "running backs", WR: "wide receivers", TE: "tight ends" };
+const POSITION_TITLES: Record<DefensePosition, string> = {
+  QB: "What defenses allow to quarterbacks",
+  RB: "What defenses allow to running backs",
+  WR: "What defenses allow to wide receivers",
+  TE: "What defenses allow to tight ends",
+};
 
 // The softest eight matchups read green (good for an over), the toughest eight red.
 function rankTone(rank: number, of: number) {
@@ -50,7 +56,7 @@ function rankTone(rank: number, of: number) {
   return "text-muted-foreground";
 }
 
-function Pills<T extends string>({ label, options, value, onChange, names }: { label: string; options: readonly T[]; value: T; onChange: (v: T) => void; names?: Record<T, string> }) {
+function Pills<T extends string>({ label, options, value, onChange, names, titles }: { label: string; options: readonly T[]; value: T; onChange: (v: T) => void; names?: Record<T, string>; titles: Record<T, string> }) {
   return (
     <div role="group" aria-label={label} className="flex flex-wrap items-center gap-1 type-caption">
       {options.map((option) => (
@@ -59,6 +65,7 @@ function Pills<T extends string>({ label, options, value, onChange, names }: { l
           type="button"
           aria-pressed={option === value}
           onClick={() => onChange(option)}
+          title={titles[option]}
           className={cn(
             "cursor-pointer rounded-full px-3 py-1 transition-colors",
             option === value ? "bg-secondary text-foreground" : "text-muted-foreground hover:text-foreground",
@@ -119,8 +126,8 @@ export function DefenseTable() {
       </p>
 
       <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-2">
-        <Pills label="Position" options={DEFENSE_POSITIONS} value={position} onChange={setPosition} />
-        <Pills label="Games" options={["season", "last4"] as const} value={split} onChange={setSplit} names={{ season: "Season", last4: "Last 4" }} />
+        <Pills label="Position" options={DEFENSE_POSITIONS} value={position} onChange={setPosition} titles={POSITION_TITLES} />
+        <Pills label="Games" options={["season", "last4"] as const} value={split} onChange={setSplit} names={{ season: "Season", last4: "Last 4" }} titles={{ season: "Average over the whole season", last4: "Average over the last four games" }} />
       </div>
 
       {error && <p className="mt-4 type-caption text-destructive">{data ? error : `Couldn't load defenses: ${error}`}</p>}

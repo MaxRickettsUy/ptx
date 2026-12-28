@@ -206,18 +206,19 @@ export function NflStatsView({
           >
             {(
               [
-                ["stack3", "3-Scorer Teams"],
-                ["shootout2x2", "2+2 Shootouts"],
-                ["te", "All-TE TDs"],
-                ["multi", "2+ / Multi-TD"],
-                ["first", "First TD"],
+                ["stack3", "3-Scorer Teams", "Teams likely to have 3 different touchdown scorers"],
+                ["shootout2x2", "2+2 Shootouts", "Games where both teams could score 2 or more touchdowns"],
+                ["te", "All-TE TDs", "Best tight end touchdown matchups"],
+                ["multi", "2+ / Multi-TD", "Players who could score 2 or more touchdowns"],
+                ["first", "First TD", "Who scores a game's first touchdown most often"],
               ] as const
-            ).map(([key, label]) => (
+            ).map(([key, label, hint]) => (
               <button
                 key={key}
                 type="button"
                 aria-pressed={tdMode === key}
                 onClick={() => setTdMode(key)}
+                title={hint}
                 className={cn(
                   "cursor-pointer rounded-full px-2.5 py-1 transition-colors sm:px-3",
                   tdMode === key ? "bg-secondary font-medium text-foreground" : "text-muted-foreground hover:text-foreground",

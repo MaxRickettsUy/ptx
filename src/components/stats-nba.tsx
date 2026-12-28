@@ -110,6 +110,7 @@ export function NbaStatsView({
             type="button"
             onClick={() => setTonightOnly((v) => !v)}
             aria-pressed={tonightOnly}
+            title={tonightOnly ? "Show players from every team" : "Show only players with a game tonight"}
             className={cn(
               "cursor-pointer rounded-full border px-3 py-1 transition-colors",
               tonightOnly ? "border-primary/40 bg-secondary text-foreground" : "border-border text-muted-foreground hover:text-foreground",
@@ -121,6 +122,7 @@ export function NbaStatsView({
             type="button"
             onClick={() => setHideBlacklisted((v) => !v)}
             aria-pressed={hideBlacklisted}
+            title={hideBlacklisted ? "Show players on your blacklist" : "Hide players on your blacklist"}
             className={cn(
               "cursor-pointer rounded-full border px-3 py-1 transition-colors",
               hideBlacklisted ? "border-border bg-secondary text-foreground" : "border-border text-muted-foreground hover:text-foreground",
@@ -156,6 +158,7 @@ export function NbaStatsView({
                 type="button"
                 aria-pressed={radarMode === key}
                 onClick={() => setRadarMode(key)}
+                title={`Show ${label.toLowerCase()} threats`}
                 className={cn(
                   "cursor-pointer rounded-full px-3 py-1 transition-colors",
                   radarMode === key ? "bg-secondary text-foreground font-medium" : "text-muted-foreground hover:text-foreground",
@@ -233,6 +236,7 @@ export function NbaStatsView({
                 type="button"
                 aria-pressed={hotCategory === cat}
                 onClick={() => setHotCategory(cat)}
+                title={cat === "all" ? "Show every category" : `Show players hot in ${HOT_LABELS[cat].toLowerCase()}`}
                 className={cn(
                   "cursor-pointer rounded-full px-3 py-1 transition-colors",
                   hotCategory === cat ? "bg-secondary text-foreground font-medium" : "text-muted-foreground hover:text-foreground",
@@ -405,17 +409,18 @@ export function NbaStatsView({
                 <th className="px-3 py-2 text-right font-normal">GP</th>
                 {(
                   [
-                    ["threesAllowed", "3PM/g"],
-                    ["ptsAllowed", "PTS/g"],
-                    ["rebAllowed", "REB/g"],
-                    ["astAllowed", "AST/g"],
-                    ["combinedPpg", "Pace (Tot/g)"],
+                    ["threesAllowed", "3PM/g", "threes allowed"],
+                    ["ptsAllowed", "PTS/g", "points allowed"],
+                    ["rebAllowed", "REB/g", "rebounds allowed"],
+                    ["astAllowed", "AST/g", "assists allowed"],
+                    ["combinedPpg", "Pace (Tot/g)", "combined points per game"],
                   ] as const
-                ).map(([key, label]) => (
+                ).map(([key, label, name]) => (
                   <th key={key} className="px-3 py-2 text-right font-normal">
                     <button
                       type="button"
                       onClick={() => setDefSort(key)}
+                      title={`Sort by ${name}`}
                       className={cn("cursor-pointer hover:text-foreground", defSort === key && "font-semibold text-foreground")}
                     >
                       {label}

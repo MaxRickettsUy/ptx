@@ -223,7 +223,7 @@ export function Board() {
               {!day && days.length > 0 && (
                 <p className="mt-6 text-muted-foreground">
                   No slips on that day.{" "}
-                  <Button variant="link" nativeButton={false} render={<Link href="/" />}>
+                  <Button variant="link" nativeButton={false} title={`Show ${days[0].label}`} render={<Link href="/" />}>
                     Show {days[0].label}
                   </Button>
                 </p>
@@ -245,7 +245,7 @@ export function Board() {
                     {!visible.length && (
                       <p className="col-span-full py-16 text-center type-caption text-muted-foreground">
                         No {activeFilter.toLowerCase()} slips.{" "}
-                        <button className="text-primary underline" onClick={() => setFilter(null)}>Show all</button>
+                        <button title="Show all slips" className="text-primary underline" onClick={() => setFilter(null)}>Show all</button>
                       </p>
                     )}
                   </div>
@@ -304,6 +304,7 @@ function SidePanel({ board, days, activeKey }: { board: BoardData | null; days: 
     <SidebarMenuItem key={day.key}>
       <SidebarMenuButton
         isActive={day.key === activeKey}
+        title={`Show ${day.label}`}
         render={<Link href={`/?day=${day.key}`} />}
         onClick={() => setOpenMobile(false)}
       >
@@ -319,7 +320,7 @@ function SidePanel({ board, days, activeKey }: { board: BoardData | null; days: 
     const slips = rollup.days.reduce((n, day) => n + day.parlays.length, 0);
     return (
       <SidebarMenuItem key={rollup.key}>
-        <SidebarMenuButton aria-expanded={open} onClick={() => setToggled((t) => ({ ...t, [rollup.key]: !open }))}>
+        <SidebarMenuButton aria-expanded={open} onClick={() => setToggled((t) => ({ ...t, [rollup.key]: !open }))} title={`${open ? "Hide" : "Show"} the days in ${rollup.label}`}>
           <ChevronRight aria-hidden className={cn("transition-transform", open && "rotate-90")} />
           <span className="truncate">{rollup.label}</span>
           {liveDot(isLive(rollup.days))}
@@ -331,6 +332,7 @@ function SidePanel({ board, days, activeKey }: { board: BoardData | null; days: 
               <SidebarMenuSubItem key={day.key}>
                 <SidebarMenuSubButton
                   isActive={day.key === activeKey}
+                  title={`Show ${day.label}`}
                   render={<Link href={`/?day=${day.key}`} />}
                   onClick={() => setOpenMobile(false)}
                 >
@@ -447,6 +449,7 @@ function SortBar({ sort, onSort }: { sort: SlipSort; onSort: (sort: SlipSort) =>
             type="button"
             aria-pressed={active}
             onClick={() => onSort(next)}
+            title={active ? "Reverse the order" : `Sort by ${label.toLowerCase()}`}
             className={cn(
               "cursor-pointer rounded-full px-3 py-1.5 transition-colors",
               active ? "bg-secondary text-foreground" : "text-muted-foreground hover:text-foreground",
@@ -501,6 +504,7 @@ function Lanes({
                 type="button"
                 aria-expanded={!collapsed}
                 onClick={() => setToggled((t) => ({ ...t, [lane.title]: !collapsed }))}
+                title={`${collapsed ? "Open" : "Collapse"} ${lane.title}`}
                 className={cn(
                   "flex w-full cursor-pointer items-center gap-2 rounded-lg px-3 pt-2 text-left transition-colors hover:text-foreground",
                   collapsed
@@ -595,6 +599,7 @@ function SlipPreview({ parlay, selected, onSelect }: { parlay: BoardParlay; sele
       data-slot="slip-preview"
       aria-pressed={selected}
       onClick={onSelect}
+      title={`Open ${parlay.name}`}
       className={cn(
         "grid w-full shrink-0 cursor-pointer grid-cols-[minmax(0,1fr)] gap-3 rounded-lg border p-4 text-left transition-colors",
         selected ? "border-primary" : "border-transparent",
@@ -731,6 +736,7 @@ function SlipDetail({
                 type="button"
                 aria-label={`Edit labels for ${parlay.name}`}
                 onClick={() => setStakeOpen(true)}
+                title="Edit this slip's labels, wager and odds"
                 className="cursor-pointer leading-none"
               >
                 <LabelMarks labels={parlay.labels} />
@@ -744,6 +750,7 @@ function SlipDetail({
               aria-haspopup="dialog"
               aria-label={`Read the note for ${parlay.name}`}
               onClick={() => setNoteOpen(true)}
+              title="Read the full note"
               className="w-full cursor-pointer truncate text-left type-fine text-muted-foreground transition-colors hover:text-foreground"
             >
               {parlay.notes}
@@ -842,7 +849,7 @@ function StakeStrip({ parlay, onEdit }: { parlay: BoardParlay; onEdit: () => voi
 
   if (wager === null && price === null && payout === null) {
     return (
-      <button type="button" onClick={onEdit} className={cn(band, "type-caption text-primary")}>
+      <button type="button" onClick={onEdit} title="Add the wager, odds and labels for this slip" className={cn(band, "type-caption text-primary")}>
         Add wager, odds and labels
       </button>
     );
@@ -860,7 +867,7 @@ function StakeStrip({ parlay, onEdit }: { parlay: BoardParlay; onEdit: () => voi
   ];
 
   return (
-    <button type="button" onClick={onEdit} aria-label={`Edit wager and odds for ${parlay.name}`} className={cn(band, "grid grid-cols-3 gap-3")}>
+    <button type="button" onClick={onEdit} aria-label={`Edit wager and odds for ${parlay.name}`} title="Edit the wager, odds and payout" className={cn(band, "grid grid-cols-3 gap-3")}>
       {cells.map((cell) => (
         <span key={cell.label} className="min-w-0">
           <span className="mb-1 block type-fine text-muted-foreground">{cell.label}</span>
@@ -915,11 +922,11 @@ function StakeDialog({ parlay, onClose, onSave }: { parlay: BoardParlay; onClose
           </DialogHeader>
           <label className={field}>
             Wager
-            <Input inputMode="decimal" placeholder="10" value={wager} onChange={(e) => setWager(e.target.value)} />
+            <Input inputMode="decimal" placeholder="10" value={wager} onChange={(e) => setWager(e.target.value)} title="How much you bet" />
           </label>
           <label className={field}>
             Odds or multiple
-            <Input inputMode="text" placeholder="+450 or 1.9x" value={price} onChange={(e) => setPrice(e.target.value)} />
+            <Input inputMode="text" placeholder="+450 or 1.9x" value={price} onChange={(e) => setPrice(e.target.value)} title="The price your book shows, as American odds or a multiple" />
           </label>
           <label className={field}>
             Payout
@@ -928,6 +935,7 @@ function StakeDialog({ parlay, onClose, onSave }: { parlay: BoardParlay; onClose
               placeholder={implied === null ? "Worked out from wager and odds" : `${implied} from the odds`}
               value={payout}
               onChange={(e) => setPayout(e.target.value)}
+              title="Total returned on a win, stake included"
             />
             <span className="type-fine">Total returned on a win, stake included. Leave blank unless your book shows a different figure.</span>
           </label>
@@ -968,10 +976,10 @@ function StakeDialog({ parlay, onClose, onSave }: { parlay: BoardParlay; onClose
           </fieldset>
           {problem && <p className="type-caption text-destructive">{problem}</p>}
           <DialogFooter>
-            <Button type="button" variant="outline" size="sm" onClick={onClose}>
+            <Button type="button" variant="outline" size="sm" onClick={onClose} title="Close without saving">
               Cancel
             </Button>
-            <Button type="submit" size="sm">
+            <Button type="submit" size="sm" title="Save the slip details">
               Save
             </Button>
           </DialogFooter>
@@ -1001,29 +1009,29 @@ function SlipFooter({
         </span>
         <span className="flex shrink-0 items-center gap-4 whitespace-nowrap">
           {/* Locking in, writing off and their undos are one click each; only deleting asks first. */}
-          <Button variant="link" size="sm" className={linkClass} onClick={() => onLockIn(parlay, !parlay.lockedIn)}>
+          <Button variant="link" size="sm" title={parlay.lockedIn ? "Mark this slip as not placed" : "Mark this slip as placed with your book"} className={linkClass} onClick={() => onLockIn(parlay, !parlay.lockedIn)}>
             {parlay.lockedIn ? "Unlock" : "Lock in"}
           </Button>
           {parlay.status === "live" && (
-            <Button variant="link" size="sm" className={linkClass} onClick={() => onMarkLost(parlay, true)}>
+            <Button variant="link" size="sm" title="Move this slip to lost before its games finish" className={linkClass} onClick={() => onMarkLost(parlay, true)}>
               Mark lost
             </Button>
           )}
           {parlay.markedLost && (
-            <Button variant="link" size="sm" className={linkClass} onClick={() => onMarkLost(parlay, false)}>
+            <Button variant="link" size="sm" title="Undo marking this slip lost" className={linkClass} onClick={() => onMarkLost(parlay, false)}>
               Reopen
             </Button>
           )}
           <AlertDialog>
-            <AlertDialogTrigger render={<Button variant="link" size="sm" className={linkClass} />}>Delete</AlertDialogTrigger>
+            <AlertDialogTrigger title="Delete this slip" render={<Button variant="link" size="sm" className={linkClass} />}>Delete</AlertDialogTrigger>
             <AlertDialogContent>
               <AlertDialogHeader>
                 <AlertDialogTitle>Delete “{parlay.name}”?</AlertDialogTitle>
                 <AlertDialogDescription>The slip and its legs are removed from the board. This can’t be undone.</AlertDialogDescription>
               </AlertDialogHeader>
               <AlertDialogFooter>
-                <AlertDialogCancel size="sm">Cancel</AlertDialogCancel>
-                <AlertDialogAction size="sm" onClick={() => onDelete(parlay)}>
+                <AlertDialogCancel size="sm" title="Keep this slip">Cancel</AlertDialogCancel>
+                <AlertDialogAction size="sm" onClick={() => onDelete(parlay)} title="Delete this slip for good">
                   Delete
                 </AlertDialogAction>
               </AlertDialogFooter>
@@ -1234,6 +1242,7 @@ function LegRow({ leg, onVoid }: { leg: BoardLeg; onVoid: (voided: boolean) => v
           type="button"
           onClick={() => onVoid(!leg.voided)}
           aria-label={`${leg.voided ? "Restore" : "Void"} ${leg.playerName}'s leg`}
+          title={leg.voided ? "Count this leg again" : "Leave this leg out of the slip's grading"}
           className="shrink-0 cursor-pointer underline-offset-2 transition-colors hover:text-foreground hover:underline"
         >
           {leg.voided ? "Restore" : "Void"}
@@ -1293,7 +1302,7 @@ function BoardTools({ slips, active, onFilter, sort, onSort }: {
     <div className="board-tools">
       <div role="group" aria-label="Filter slips" className="slip-filters">
         {(Object.keys(FILTERS) as FilterKey[]).map((name) => (
-          <button key={name} aria-pressed={active === name} onClick={() => onFilter(name)}>
+          <button key={name} aria-pressed={active === name} onClick={() => onFilter(name)} title={name === "All" ? "Show all slips" : `Show only ${name.toLowerCase()} slips`}>
             {name} <span>{slips.filter(FILTERS[name]).length}</span>
           </button>
         ))}
@@ -1306,12 +1315,13 @@ function BoardTools({ slips, active, onFilter, sort, onSort }: {
           <select aria-label="Sort slips by" value={key} onChange={(e) => {
             const next = e.target.value as SortKey;
             onSort(`${next}:${next === "kickoff" ? "asc" : "desc"}`);
-          }}>
+          }} title="Choose how slips are sorted">
             {SORT_KEYS.map(({ key, label }) => <option key={key} value={key}>{label}</option>)}
           </select>
         </label>
         <button aria-label={direction === "asc" ? "Sort descending" : "Sort ascending"}
-          onClick={() => onSort(`${key}:${direction === "asc" ? "desc" : "asc"}`)}>
+          onClick={() => onSort(`${key}:${direction === "asc" ? "desc" : "asc"}`)}
+          title={direction === "asc" ? "Sort descending" : "Sort ascending"}>
           {direction === "asc" ? <ArrowUp size={16} /> : <ArrowDown size={16} />}
         </button>
       </div>
@@ -1325,7 +1335,7 @@ function Ticket({ parlay, selected, onSelect }: { parlay: BoardParlay; selected:
   const hits = legs.filter((leg) => leg.status === "hit").length;
   const players = [...new Map(legs.map((leg) => [leg.playerName, leg])).values()];
   return (
-    <button className="ticket" aria-pressed={selected} onClick={onSelect}>
+    <button title={`Open ${name}`} className="ticket" aria-pressed={selected} onClick={onSelect}>
       <span className="ticket-meta">
         <LeagueLogos sports={sports} />
         {sports.join(" + ").toUpperCase()} · {legs.length} {legs.length === 1 ? "leg" : "legs"}

@@ -12,11 +12,11 @@ import { cn } from "@/lib/utils";
 type WindowFilter = "all" | "sun1" | "sun4" | "daytime";
 type PosFilter = "all" | "RB" | "WR" | "TE";
 
-const WINDOW_OPTIONS: { key: WindowFilter; label: string }[] = [
-  { key: "all", label: "All" },
-  { key: "sun1", label: "1 PM" },
-  { key: "sun4", label: "4 PM" },
-  { key: "daytime", label: "Daytime" },
+const WINDOW_OPTIONS: { key: WindowFilter; label: string; title: string }[] = [
+  { key: "all", label: "All", title: "Show every kickoff time" },
+  { key: "sun1", label: "1 PM", title: "Show only Sunday 1 PM games" },
+  { key: "sun4", label: "4 PM", title: "Show only Sunday 4 PM games" },
+  { key: "daytime", label: "Daytime", title: "Show Sunday 1 PM and 4 PM games" },
 ];
 
 const POS_OPTIONS: { key: PosFilter; label: string }[] = [
@@ -142,6 +142,7 @@ export function ObviousScorersView({
               type="button"
               aria-pressed={windowFilter === opt.key}
               onClick={() => setWindowFilter(opt.key)}
+              title={opt.title}
               className={cn(
                 "cursor-pointer rounded-full px-2.5 py-1 transition-colors",
                 windowFilter === opt.key
@@ -161,6 +162,7 @@ export function ObviousScorersView({
               type="button"
               aria-pressed={posFilter === opt.key}
               onClick={() => setPosFilter(opt.key)}
+              title={opt.key === "all" ? "Show every position" : `Show only ${opt.label}s`}
               className={cn(
                 "cursor-pointer rounded-full px-2.5 py-1 transition-colors",
                 posFilter === opt.key
@@ -173,13 +175,13 @@ export function ObviousScorersView({
           ))}
         </div>
 
-        <TogglePill active={healthyOnly} onClick={() => setHealthyOnly((v) => !v)}>
+        <TogglePill active={healthyOnly} onClick={() => setHealthyOnly((v) => !v)} title="Only players with no injury listed who played last week">
           Healthy
         </TogglePill>
-        <TogglePill active={zeroLastWeek} onClick={() => setZeroLastWeek((v) => !v)}>
+        <TogglePill active={zeroLastWeek} onClick={() => setZeroLastWeek((v) => !v)} title="Only players who played last week and didn't score">
           0 TD last wk
         </TogglePill>
-        <TogglePill active={indoorOnly} onClick={() => setIndoorOnly((v) => !v)}>
+        <TogglePill active={indoorOnly} onClick={() => setIndoorOnly((v) => !v)} title="Only players in indoor games">
           Indoor
         </TogglePill>
       </div>
@@ -291,10 +293,12 @@ function SummaryPill({
 function TogglePill({
   active,
   onClick,
+  title,
   children,
 }: {
   active: boolean;
   onClick: () => void;
+  title: string;
   children: React.ReactNode;
 }) {
   return (
@@ -302,6 +306,7 @@ function TogglePill({
       type="button"
       aria-pressed={active}
       onClick={onClick}
+      title={title}
       className={cn(
         "cursor-pointer rounded-full border px-3 py-1 font-medium transition-colors",
         active

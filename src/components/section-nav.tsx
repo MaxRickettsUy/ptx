@@ -33,7 +33,7 @@ export function PanelHeader({ live, fetchedAt }: { live: boolean; fetchedAt: str
     // so on desktop the panel's content starts below that, level with the main column's padding.
     <SidebarHeader className="gap-1 px-4 pt-5 pb-3 md:pt-14">
       <div className="flex items-center justify-between gap-2">
-        <Link href="/" className="ptx-brand font-heading type-tagline font-semibold" aria-label="PTX home">
+        <Link href="/" title="PTX home" className="ptx-brand font-heading type-tagline font-semibold" aria-label="PTX home">
           {design === "classic" ? "ptx" : "PTX"}
         </Link>
         <DesignSwitcher />
@@ -64,7 +64,7 @@ export function SectionNav() {
         <SidebarMenu>
           {SECTIONS.map(({ href, label, icon: Icon }) => (
             <SidebarMenuItem key={href}>
-              <SidebarMenuButton isActive={pathname === href} render={<Link href={href} />} onClick={() => setOpenMobile(false)}>
+              <SidebarMenuButton isActive={pathname === href} title={`Go to ${label}`} render={<Link href={href} />} onClick={() => setOpenMobile(false)}>
                 <Icon />
                 <span>{label}</span>
               </SidebarMenuButton>

@@ -86,8 +86,8 @@ export function BoardBanner({ day, days }: { day: DayGroup | null; days: DayGrou
     const target = dates[index + offset];
     const icon = offset < 0 ? <ChevronLeft /> : <ChevronRight />;
     return target ? (
-      <Link href={`/?day=${target.key}`} aria-label={`Show ${target.label}`}>{icon}</Link>
-    ) : <span>{icon}</span>;
+      <Link href={`/?day=${target.key}`} aria-label={`Show ${target.label}`} title={`Show ${target.label}`}>{icon}</Link>
+    ) : <span title={offset < 0 ? "No earlier day" : "No later day"}>{icon}</span>;
   };
 
   return (

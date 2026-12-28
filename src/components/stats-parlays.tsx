@@ -117,6 +117,7 @@ export function MyParlaysView({
               type="button"
               aria-pressed={sport === key}
               onClick={() => onSportChange(key)}
+              title={key === "all" ? "Show slips from every sport" : `Show only ${label} slips`}
               className={cn(
                 "cursor-pointer rounded-full px-3 py-1 transition-colors",
                 sport === key ? "bg-secondary font-medium text-foreground" : "text-muted-foreground hover:text-foreground",
@@ -130,6 +131,7 @@ export function MyParlaysView({
           type="button"
           aria-pressed={includeMocks}
           onClick={() => onMocksChange(!includeMocks)}
+          title={includeMocks ? "Leave out mock slips" : "Include mock slips"}
           className={cn(
             "cursor-pointer rounded-full border px-3 py-1 type-fine transition-colors",
             includeMocks ? "border-primary/40 bg-secondary text-foreground" : "border-border text-muted-foreground hover:text-foreground",

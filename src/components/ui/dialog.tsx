@@ -65,6 +65,7 @@ function DialogContent({
             render={
               <Button
                 variant="ghost"
+                title="Close"
                 className="absolute top-3 right-3"
                 size="icon-sm"
               />
@@ -109,7 +110,7 @@ function DialogFooter({
     >
       {children}
       {showCloseButton && (
-        <DialogPrimitive.Close render={<Button variant="outline" />}>
+        <DialogPrimitive.Close render={<Button variant="outline" title="Close" />}>
           Close
         </DialogPrimitive.Close>
       )}
